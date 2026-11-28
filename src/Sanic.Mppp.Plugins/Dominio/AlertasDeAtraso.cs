@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Sanic.Mppp.Plugins.Dominio
 {
@@ -92,7 +93,73 @@ namespace Sanic.Mppp.Plugins.Dominio
     {
         public static IReadOnlyList<AtrasoDeSolicitud> Evaluar(IEnumerable<SolicitudParaAtraso> solicitudes, UmbralesDeAtraso umbrales, DateTime ahoraUtc)
         {
-            throw new NotImplementedException();
+            var resultado = new List<AtrasoDeSolicitud>();
+            foreach (var s in solicitudes)
+            {
+                // Repetición: si alertó hace menos de HorasRepetir, esta corrida no la incluye.
+                if (s.UltimaAlerta.HasValue && umbrales.HorasRepetir > 0
+                    && (ahoraUtc - s.UltimaAlerta.Value).TotalHours < umbrales.HorasRepetir)
+                    continue;
+
+                var situaciones = new List<SituacionAtrasada>();
+                switch (s.Estado)
+                {
+                    case EstadoDeLaSolicitud.NoReconocida:
+                    case EstadoDeLaSolicitud.NoEsCorreoNuevo:
+                        Agregar(situaciones, SituacionDeAtraso.PorClasificar, 0, s.FechaRecibido, umbrales.HorasPorClasificar, ahoraUtc);
+                        break;
+                    case EstadoDeLaSolicitud.EnProceso:
+                        var abierta = false;
+                        var sinDigitar = new List<DateTime>();
+                        var sinAprobar = new List<DateTime>();
+                        foreach (var f in s.Filas ?? new FilaParaAtraso[0])
+                        {
+                            if (f.Estado == EstadoDeLaFila.Validada)
+                            {
+                                abierta = true;
+                                if (f.FechaValidada.HasValue && Cumple(f.FechaValidada.Value, umbrales.HorasSinDigitar, ahoraUtc))
+                                    sinDigitar.Add(f.FechaValidada.Value);
+                            }
+                            else if (f.Estado == EstadoDeLaFila.Digitada)
+                            {
+                                abierta = true;
+                                if (f.FechaDigitada.HasValue && Cumple(f.FechaDigitada.Value, umbrales.HorasSinAprobar, ahoraUtc))
+                                    sinAprobar.Add(f.FechaDigitada.Value);
+                            }
+                        }
+                        if (abierta)
+                            Agregar(situaciones, SituacionDeAtraso.SinFinalizar, 0, s.FechaRecibido, umbrales.HorasSinFinalizar, ahoraUtc);
+                        if (sinDigitar.Count > 0)
+                            situaciones.Add(new SituacionAtrasada(SituacionDeAtraso.SinDigitar, sinDigitar.Count, HorasEnteras(sinDigitar.Min(), ahoraUtc)));
+                        if (sinAprobar.Count > 0)
+                            situaciones.Add(new SituacionAtrasada(SituacionDeAtraso.SinAprobar, sinAprobar.Count, HorasEnteras(sinAprobar.Min(), ahoraUtc)));
+                        break;
+                    default:
+                        continue;
+                }
+
+                if (situaciones.Count == 0) continue;
+                resultado.Add(new AtrasoDeSolicitud
+                {
+                    SolicitudId = s.Id,
+                    Numero = s.Numero,
+                    Situaciones = situaciones,
+                    Detalle = Detalle(situaciones),
+                });
+            }
+            return resultado;
+        }
+
+        // Horas corridas: cuenta si pasaron al menos las horas del umbral; umbral <= 0 apaga la situación.
+        private static bool Cumple(DateTime desde, int umbral, DateTime ahoraUtc) =>
+            umbral > 0 && (ahoraUtc - desde).TotalHours >= umbral;
+
+        private static int HorasEnteras(DateTime desde, DateTime ahoraUtc) => (int)Math.Floor((ahoraUtc - desde).TotalHours);
+
+        private static void Agregar(List<SituacionAtrasada> lista, SituacionDeAtraso situacion, int filas, DateTime desde, int umbral, DateTime ahoraUtc)
+        {
+            if (Cumple(desde, umbral, ahoraUtc))
+                lista.Add(new SituacionAtrasada(situacion, filas, HorasEnteras(desde, ahoraUtc)));
         }
 
         /// <summary>
@@ -104,7 +171,31 @@ namespace Sanic.Mppp.Plugins.Dominio
         /// </summary>
         public static string Detalle(IReadOnlyList<SituacionAtrasada> situaciones)
         {
-            throw new NotImplementedException();
+            var partes = new List<string>();
+            foreach (var x in situaciones)
+            {
+                switch (x.Situacion)
+                {
+                    case SituacionDeAtraso.PorClasificar:
+                        partes.Add("Por clasificar sin atender desde hace " + x.Horas + " h");
+                        break;
+                    case SituacionDeAtraso.SinFinalizar:
+                        partes.Add("Sin finalizar, recibida hace " + x.Horas + " h");
+                        break;
+                    case SituacionDeAtraso.SinDigitar:
+                        partes.Add(Filas(x, "sin digitar"));
+                        break;
+                    case SituacionDeAtraso.SinAprobar:
+                        partes.Add(Filas(x, "sin aprobar"));
+                        break;
+                }
+            }
+            return string.Join("; ", partes) + ".";
         }
+
+        private static string Filas(SituacionAtrasada x, string que) =>
+            x.Filas == 1
+                ? "1 fila " + que + " desde hace " + x.Horas + " h"
+                : x.Filas + " filas " + que + ", la más vieja desde hace " + x.Horas + " h";
     }
 }
