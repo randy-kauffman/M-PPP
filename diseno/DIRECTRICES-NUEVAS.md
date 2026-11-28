@@ -1417,6 +1417,9 @@ tipo: si fue hace menos de 8 h, no se repite. Sin columnas nuevas, y el auditor 
 
 Apagar una situación: poner su umbral en 0 (no alerta). Apagar todo: desactivar el paso en VIG.
 
+**Tope por corrida:** la API alerta como mucho **50 solicitudes por corrida**, las más viejas por `sanic_fecharecibido`; el resto sale en las corridas siguientes (no dejaron evento de Bitácora).
+**Aislamiento:** un aviso en la app que falla para un usuario se traza (sin datos) y se sigue: no aborta la corrida, ni los demás avisos, ni la Bitácora. El correo de VIG solo sale si hay destinatarios.
+
 ### Teams
 
 - Acción *Post message in a chat or channel* del conector de Teams, **Post as: Flow bot**, **Post in: Group chat**, con el
