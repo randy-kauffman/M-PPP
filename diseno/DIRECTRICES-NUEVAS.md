@@ -1342,3 +1342,104 @@ correcto es la identificación en el 06, y la cuenta en el 10 con clasificación
   corregido.
 - Rige para las solicitudes que se validen desde el despliegue: las filas ya validadas no se recalculan. Las filas de
   formato 06 validadas entre el 2026-11-27 y la corrección pueden tener la cuenta como referencia.
+
+# DN-11 · Alertas de atraso dentro y fuera de la app
+
+Recibida el **2026-11-28** del aprobador: negocio quiere un aviso, dentro de la app, por correo y por Teams, cuando una solicitud del
+cliente pasa cierto tiempo sin atenderse o sin terminarse (por ejemplo porque le falta una fila).
+
+**Estado: APROBADO el 2026-11-28. En construcción.**
+
+## Lo que ya existe y no cubre esto
+
+- `MPPP-VIG` (cada 10 min) vigila **fallas técnicas**: sin validar a los 15 min, comunicación sin enviar a los 30, máximo de
+  reintentos, y vence lo que queda en Por clasificar `N` días. No mira el trabajo de las personas.
+- Avisos en la app (`appnotification`, DA-08 y D-64): un aviso **al ocurrir** el hecho (correo a Por clasificar, filas por
+  aprobar, filas por digitar). Ninguno se repite ni mira el tiempo que pasó.
+
+## Decisiones del aprobador (2026-11-28)
+
+| # | Decisión |
+|---|---|
+| 1 | Cuatro situaciones: **Por clasificar sin atender**, **solicitud sin finalizar**, **filas sin digitar**, **filas sin aprobar** |
+| 2 | **Horas corridas** (24x7), sin calendario hábil |
+| 3 | Destinatarios: **todos los ejecutivos**, **todos los supervisores** y **un buzón o lista de correo** fija (parámetro) |
+| 4 | **Todo a todos**: las cuatro situaciones les llegan a los tres destinatarios |
+| 5 | Umbral inicial **24 h** para las cuatro (un parámetro por situación) |
+| 6 | Mientras siga atrasada se **repite cada 8 h** (parámetro) |
+| 7 | Correo: **un resumen por corrida** con la lista de solicitudes atrasadas; en la app, **un aviso por solicitud** |
+| 8 | Las filas sin digitar y sin aprobar se miden **desde que la fila entró en su estado** (aprobado) |
+| 9 | Correo fijo en Dev: la dirección personal del aprobador, **mientras tanto** (ver Parámetros) |
+| 10 | **Teams**: el mismo resumen se publica en un **chat grupal** de Teams (no un equipo ni un canal), **parametrizable** para cambiarlo en producción |
+
+## Diseño
+
+### Qué está atrasado (por solicitud, en cada corrida)
+
+| Situación | Condición | Se mide desde |
+|---|---|---|
+| Por clasificar sin atender | Solicitud en **No reconocida** o **No es correo nuevo** | `sanic_fecharecibido` |
+| Sin finalizar | Solicitud validada con **alguna fila abierta** (Validada o Digitada) | `sanic_fecharecibido` |
+| Filas sin digitar | Fila en **Validada** | `sanic_fechavalidada` de la fila (**propuesta**: así no se superpone con "sin finalizar") |
+| Filas sin aprobar | Fila en **Digitada** | `sanic_fechadigitada` de la fila (**propuesta**, mismo motivo) |
+
+Una solicitud **Cerrada, Descartada, Vencida o Procesada** nunca alerta. Una solicitud atrasada por varias situaciones
+genera **un solo** aviso, que las nombra todas ("3 filas sin digitar desde hace 30 h; 1 sin aprobar desde hace 26 h").
+
+### No repetir de más: la Bitácora
+
+Cada alerta deja en la Bitácora de la solicitud un evento nuevo, **"Alerta de atraso"** (valor nuevo de
+`sanic_mppp_ch_eventobitacora`), con el detalle de qué estaba atrasado. Antes de alertar se mira el último evento de ese
+tipo: si fue hace menos de 8 h, no se repite. Sin columnas nuevas, y el auditor lo ve en el timeline.
+
+### Quién hace qué
+
+- **Custom API nueva `sanic_mppp_capi_alertaratrasos`** (código, con pruebas): lee los parámetros, busca lo atrasado con un
+  número fijo de consultas, escribe la Bitácora, crea los avisos en la app (uno por solicitud y por destinatario: ejecutivos
+  y supervisores habilitados, directos o por equipo con `RolesDeMppp` de DN-08) y devuelve el **resumen** listo para el
+  correo (asunto, cuerpo HTML con la tabla de solicitudes) y la **lista de direcciones** (los usuarios + el buzón fijo).
+  Si no hay nada nuevo que alertar, devuelve vacío.
+- **`MPPP-VIG`** suma un paso al final: llama a la API y, si devolvió algo, manda **un** correo desde el buzón con la
+  conexión de Outlook que ya tiene, y publica el mismo resumen en el chat grupal de Teams. Ese paso no puede tumbar los demás eslabones de VIG (mismo blindaje de D-62).
+- El correo es **interno**: nunca va al cliente.
+
+### Parámetros nuevos (datos, con script `dn11_datos.py`)
+
+| Parámetro | Valor inicial |
+|---|---|
+| `atraso.horas.porclasificar` | 24 |
+| `atraso.horas.sinfinalizar` | 24 |
+| `atraso.horas.sindigitar` | 24 |
+| `atraso.horas.sinaprobar` | 24 |
+| `atraso.horas.repetir` | 8 |
+| `atraso.correos` | lista JSON de direcciones fijas. **Divergente por ambiente**: en Dev la dirección personal del aprobador; el playbook lleva `[]` porque el repo es público |
+| `atraso.teams.chatid` | el *Conversation ID* del chat grupal de Teams (`19:…@thread.v2`). **Divergente por ambiente**. Vacío = no se publica en Teams |
+
+Apagar una situación: poner su umbral en 0 (no alerta). Apagar todo: desactivar el paso en VIG.
+
+### Teams
+
+- Acción *Post message in a chat or channel* del conector de Teams, **Post as: Flow bot**, **Post in: Group chat**, con el
+  chat como **valor personalizado** = `atraso.teams.chatid` (Microsoft Learn, *Send a message in Teams using Power
+  Automate*: el Flow bot publica en un chat grupal por su Conversation ID).
+- Referencia de conexión nueva `sanic_mppp_conr_teams` (conector `shared_teams`). En cada ambiente se ata a una conexión
+  de Teams de una cuenta de servicio que sea miembro del chat.
+- **Chat de Dev**: se crea una sola vez con la acción *Create a chat* (título "MPPP - Alertas de atraso (Dev)"), y su
+  Conversation ID va al parámetro. En producción, negocio crea el chat con quienes corresponda y se carga su ID.
+- Si el parámetro está vacío o la publicación falla, el correo y los avisos en la app salen igual.
+
+### Interfaz
+
+- El timeline de auditoría muestra "Alerta de atraso" con su detalle.
+- El aviso en la app abre la solicitud.
+
+### Construcción
+
+Pruebas del arquitecto (cada situación, la repetición a las 8 h, los estados que no alertan, el agrupado por solicitud, los
+destinatarios por equipo, número fijo de consultas), implementación y revisión de Sonnet, ensamblado nuevo, choice, Custom
+API, flujo VIG, parámetros, parche siguiente y prueba en vivo con datos ZZ y umbrales bajos.
+
+## Pendiente del negocio
+
+- La **dirección** del buzón o lista de correo fija de producción.
+- El **chat grupal de Teams** de producción y sus miembros.
