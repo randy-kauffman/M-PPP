@@ -188,6 +188,14 @@ Las comprobaciones de la receta, con estos valores esperados:
 
 Se hacen todas las comprobaciones de la sección 5. Si todas pasan: `ya_existia`. Si alguna no: `difiere`, con la diferencia exacta, **sin tocar nada**.
 
+## 6b. Cómo se agregó la opción 159460022 en Dev (DN-11, 2026-11-28)
+
+`choice_global.py` no agrega opciones a un choice que ya existe. Se agregó UNA vez con el Web API: acción `InsertOptionValue`
+(`OptionSetName` = `sanic_mppp_ch_eventobitacora`, `Value` = 159460022, `Label` y `Description` en 1033,
+`SolutionUniqueName` = `sanic_mppp_sol_mantenimientoppp`), después `OrderOption` con los 22 valores en el orden de la sección 2
+(`InsertOptionValue` la deja primera y la herramienta compara por orden) y `PublishXml` del conjunto de opciones. Con eso
+`choice_global.py --solo-verificar` da `ya_existia`. En otro ambiente se viaja por el parche de solución.
+
 ## 7. Reversa
 
 `DELETE GlobalOptionSetDefinitions(Name='sanic_mppp_ch_eventobitacora')`, posible solo mientras ninguna columna lo use. **Irreversible desde que tenga uso**: el nombre lógico `sanic_mppp_ch_eventobitacora` y los valores de sus 22 opciones una vez que haya datos con ellos; nunca se renumeran ni se reutilizan.
