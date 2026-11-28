@@ -164,6 +164,14 @@ aprobador de ese día:
   v2** (que el aprobador había confirmado el 2026-09-28): la exclusión pasa a exigir cuenta y referencia, y la
   identificación queda opcional.
 
+**DN-11 (2026-11-28, `diseno/DIRECTRICES-NUEVAS.md`): siete parámetros de alertas de atraso**, sembrados con `herramientas/despliegue/dn11_datos.py`
+ANTES de subir el ensamblado 1.0.33.0 (la API falla con un error de configuración si faltan los cinco de horas). Cinco son de horas
+(24, 24, 24, 24 y repetir cada 8). Dos DIVERGEN POR AMBIENTE a propósito y el repositorio es PÚBLICO, así que acá llevan un valor
+vacío y NUNCA datos reales: `atraso.correos` (`[]`; en cada ambiente, `dn11_datos.py --correos=a@b,c@d`) y `atraso.teams.chatid`
+(un espacio en blanco, porque `sanic_valor` es requerida y no admite vacío; el código lo trata como "sin chat"; en cada ambiente,
+`dn11_datos.py --teams-chatid=19:...@thread.v2`). Contra un ambiente ya cargado, `datos.py --solo-verificar` va a reportar `difiere` en esas dos filas:
+es lo esperado, igual que `rpa.puedeaprobar`, y no se corrige con `--completar`.
+
 Valores con fuente:
 - `plan.formatos` v1, `cuenta.largos` v1, `plantilla.estructura` v2 y `plantilla.obligatoriedad` v3: `DIRECTRICES-NUEVAS.md` DN-05, decisiones del aprobador del 2026-10-06.
 - `carga.filas.maximo` `sanic_version=1`: `DIRECTRICES-NUEVAS.md` DN-04, decisión 8 del aprobador (2026-10-01); `02-diccionario-datos.md` §2.5.
@@ -175,6 +183,7 @@ Valores con fuente:
 - `rpa.lote.maximo` `sanic_version=2`: mismo texto medido que ya traía este archivo desde el 2026-09-26 (BP-PP-053); solo corrige el texto sembrado en Dev, que había quedado atrás. Sembrado con `parametro.py` (D-53) el 2026-09-28.
 - `plantilla.obligatoriedad` `sanic_version=2`: `porGestion.Exclusion` agregado por orden del aprobador (2026-09-27, DN-03) — confirmado por el aprobador el 2026-09-28.
 - `plantilla.obligatoriedad.conectividad` v1: DN-06, decisión 4 del aprobador (2026-11-24). Copia exacta del valor de `plantilla.obligatoriedad` v3; se exige solo cuando llega una fila de un plan de Conectividad.
+- `atraso.*` v1 (siete): `DIRECTRICES-NUEVAS.md` DN-11, decisiones 5, 6, 9 y 10 del aprobador (2026-11-28).
 - `respuesta.zonahoraria` v1: D-82, decisión del aprobador (2026-11-24). Opcional: si no existe el código usa -06:00; el acuse escribe la fecha de recibido en esa zona.
 - Los tres de `vigilancia.*` y los dos de `retencion.dias.*`: **decididos por el aprobador el 2026-09-22** (D-45); no estaban en ningun archivo.
 
@@ -501,6 +510,76 @@ coinciden con la plantilla real del cliente.
       },
       "sanic_valor": "{\"porDefecto\":\"obligatorio\",\"opcionales\":[{\"campo\":\"referencia\"},{\"campo\":\"moneda\"}],\"reglas\":[{\"gestion\":\"Inclusion\",\"clasificacion\":\"*\",\"formato\":\"06\",\"opcionales\":[\"clasificacion\",\"tipoIdentificacion\",\"banco\"]},{\"gestion\":\"Inclusion\",\"clasificacion\":\"*\",\"formato\":\"10\",\"opcionales\":[\"banco\"]},{\"gestion\":\"Inclusion\",\"clasificacion\":\"*\",\"formato\":\"11\",\"opcionales\":[\"clasificacion\"]}],\"porGestion\":{\"Exclusion\":{\"opcionales\":[{\"campo\":\"clasificacion\"},{\"campo\":\"nombreBeneficiario\"},{\"campo\":\"tipoIdentificacion\"},{\"campo\":\"numeroIdentificacion\"},{\"campo\":\"banco\"}],\"obligatorios\":[{\"campo\":\"referencia\"}]},\"Modificacion\":{\"opcionales\":[{\"campo\":\"clasificacion\"},{\"campo\":\"nombreBeneficiario\"},{\"campo\":\"tipoIdentificacion\"},{\"campo\":\"numeroIdentificacion\"},{\"campo\":\"banco\"}],\"obligatorios\":[{\"campo\":\"referencia\"}]}}}",
       "sanic_descripcion": "DN-06 (aprobador, 2026-11-24): matriz de obligatoriedad de los planes de canal Conectividad. Mismo esquema que plantilla.obligatoriedad. Version 1 = copia exacta de plantilla.obligatoriedad v3; el negocio la va a actualizar. Solo se exige cuando llega una fila de un plan de Conectividad."
+    },
+    {
+      "sanic_nombre": "atraso.horas.porclasificar",
+      "sanic_version": 1,
+      "sanic_tipo": {
+        "choice": "sanic_mppp_ch_tipoparametro",
+        "etiqueta": "Numero"
+      },
+      "sanic_valor": "24",
+      "sanic_descripcion": "Alerta de atraso (DN-11, aprobador 2026-11-28): horas corridas (24x7) que una solicitud puede pasar en No reconocida o No es correo nuevo, medidas desde que llego el correo antes de alertar. 0 apaga esta situacion. Lo lee la Custom API sanic_mppp_capi_alertaratrasos (ensamblado 1.0.33.0)."
+    },
+    {
+      "sanic_nombre": "atraso.horas.sinfinalizar",
+      "sanic_version": 1,
+      "sanic_tipo": {
+        "choice": "sanic_mppp_ch_tipoparametro",
+        "etiqueta": "Numero"
+      },
+      "sanic_valor": "24",
+      "sanic_descripcion": "Alerta de atraso (DN-11, aprobador 2026-11-28): horas corridas (24x7) que una solicitud puede pasar En proceso con alguna fila abierta (Validada o Digitada), medidas desde que llego el correo antes de alertar. 0 apaga esta situacion. Lo lee la Custom API sanic_mppp_capi_alertaratrasos (ensamblado 1.0.33.0)."
+    },
+    {
+      "sanic_nombre": "atraso.horas.sindigitar",
+      "sanic_version": 1,
+      "sanic_tipo": {
+        "choice": "sanic_mppp_ch_tipoparametro",
+        "etiqueta": "Numero"
+      },
+      "sanic_valor": "24",
+      "sanic_descripcion": "Alerta de atraso (DN-11, aprobador 2026-11-28): horas corridas (24x7) que una solicitud puede pasar con filas en Validada, medidas desde la fecha validada de la fila mas vieja antes de alertar. 0 apaga esta situacion. Lo lee la Custom API sanic_mppp_capi_alertaratrasos (ensamblado 1.0.33.0)."
+    },
+    {
+      "sanic_nombre": "atraso.horas.sinaprobar",
+      "sanic_version": 1,
+      "sanic_tipo": {
+        "choice": "sanic_mppp_ch_tipoparametro",
+        "etiqueta": "Numero"
+      },
+      "sanic_valor": "24",
+      "sanic_descripcion": "Alerta de atraso (DN-11, aprobador 2026-11-28): horas corridas (24x7) que una solicitud puede pasar con filas en Digitada, medidas desde la fecha digitada de la fila mas vieja antes de alertar. 0 apaga esta situacion. Lo lee la Custom API sanic_mppp_capi_alertaratrasos (ensamblado 1.0.33.0)."
+    },
+    {
+      "sanic_nombre": "atraso.horas.repetir",
+      "sanic_version": 1,
+      "sanic_tipo": {
+        "choice": "sanic_mppp_ch_tipoparametro",
+        "etiqueta": "Numero"
+      },
+      "sanic_valor": "8",
+      "sanic_descripcion": "Alerta de atraso (DN-11, aprobador 2026-11-28): cada cuantas horas se repite la alerta de la misma solicitud mientras siga atrasada (se mira el ultimo evento Alerta de atraso de su Bitacora). 0 = en cada corrida de MPPP-VIG."
+    },
+    {
+      "sanic_nombre": "atraso.correos",
+      "sanic_version": 1,
+      "sanic_tipo": {
+        "choice": "sanic_mppp_ch_tipoparametro",
+        "etiqueta": "JSON"
+      },
+      "sanic_valor": "[]",
+      "sanic_descripcion": "Alerta de atraso (DN-11): lista JSON de direcciones fijas (un buzon o una lista de correo) que reciben el resumen ademas de los Ejecutivos y Supervisores. DIVERGENTE POR AMBIENTE: el repositorio es publico, asi que el playbook lleva [] y NUNCA una direccion real; cada ambiente se carga con herramientas/despliegue/dn11_datos.py --correos=a@b,c@d. Por eso datos.py --solo-verificar reporta difiere en esta fila contra un ambiente cargado: es lo esperado, no una deriva."
+    },
+    {
+      "sanic_nombre": "atraso.teams.chatid",
+      "sanic_version": 1,
+      "sanic_tipo": {
+        "choice": "sanic_mppp_ch_tipoparametro",
+        "etiqueta": "Texto"
+      },
+      "sanic_valor": " ",
+      "sanic_descripcion": "Alerta de atraso (DN-11): Conversation ID (19:...@thread.v2) del chat grupal de Teams donde MPPP-VIG publica el resumen. Un espacio en blanco = no se publica en Teams (la columna sanic_valor es requerida, no admite vacio). DIVERGENTE POR AMBIENTE: el repositorio es publico, asi que el playbook lleva un espacio y NUNCA un id real; cada ambiente se carga con herramientas/despliegue/dn11_datos.py --teams-chatid=... Por eso datos.py --solo-verificar reporta difiere en esta fila contra un ambiente cargado: es lo esperado."
     }
   ]
 }
