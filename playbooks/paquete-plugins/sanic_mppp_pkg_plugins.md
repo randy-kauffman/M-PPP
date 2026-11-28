@@ -47,6 +47,8 @@ también en la solución parche `sanic_mppp_sol_parche_1_3_1` junto con D-79 (`M
 
 **1.0.32.0 (2026-11-28)**: corrige DN-10. La 1.0.31.0 puso la cuenta como referencia en el formato 06 por error (el dato correcto es la identificación). Ahora, en una Inclusión con la referencia vacía: formato 06 → `sanic_referencia` = número de identificación recibido; formato 10 con clasificación BAC → número de cuenta recibido (sin espacios a los lados, sin rellenar, sin mayúsculas); formato 10 con CK y formato 11 no cambian. Si el cliente escribió una referencia, se respeta. Mismos tipos, sin steps nuevos. No recalcula las filas ya validadas. Sin datos que cargar.
 
+**1.0.33.0 (2026-11-28)**: DN-11: alertas de atraso. Tipo NUEVO `Sanic.Mppp.Plugins.Api.AlertarAtrasosApi` (Custom API `sanic_mppp_capi_alertaratrasos`, `playbooks/custom-api/sanic_mppp_capi_alertaratrasos.md`): lee los parámetros `atraso.*`, busca las solicitudes atrasadas con un número fijo de consultas, deja un evento "Alerta de atraso" (valor nuevo 159460022 del choice `sanic_mppp_ch_eventobitacora`) en la Bitácora y un aviso en la app por solicitud a cada Ejecutivo y Supervisor, y devuelve el resumen para el correo y el chat de Teams. Sin steps nuevos. **Orden de despliegue**: primero el choice con su opción nueva (parche de solución) y los parámetros (`herramientas/despliegue/dn11_datos.py`), después el paquete, después la Custom API, al final el flujo MPPP-VIG.
+
 Antes de correr la herramienta hay que armar el .nupkg, **borrando antes `bin/` y `obj/` de los DOS proyectos**
 (receta `references/dataverse/alm.md` línea 118: `dotnet clean` no alcanza). Sin eso, `dotnet pack` sale con código 0
 y **no regenera el .nupkg**: queda el viejo, sin los tipos nuevos (pasó el 2026-10-01 con DN-04; lo detectó el
@@ -106,7 +108,8 @@ ASCII; un literal de texto del código (por ejemplo un código de regla) está e
     "Sanic.Mppp.Plugins.Steps.RevisionAtendidaStep",
     "Sanic.Mppp.Plugins.Api.ExportarParaDigitarApi",
     "Sanic.Mppp.Plugins.Api.CargarCatalogosApi",
-    "Sanic.Mppp.Plugins.Api.CambiarEstadoCatalogosApi"
+    "Sanic.Mppp.Plugins.Api.CambiarEstadoCatalogosApi",
+    "Sanic.Mppp.Plugins.Api.AlertarAtrasosApi"
   ]
 }
 ```
