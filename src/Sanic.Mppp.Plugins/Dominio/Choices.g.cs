@@ -143,6 +143,8 @@ namespace Sanic.Mppp.Plugins.Dominio
         Vencida = 159460020,
         /// <summary>Revision atendida</summary>
         RevisionAtendida = 159460021,
+        /// <summary>Alerta de atraso</summary>
+        AlertaDeAtraso = 159460022,
     }
 
     /// <summary>Choice global <c>sanic_mppp_ch_gestion</c> (CH - MPPP - Gestion).</summary>
