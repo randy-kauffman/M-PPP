@@ -469,6 +469,97 @@
           }
         }
       }
+    },
+
+    "Alertas_de_atraso": {
+      "runAfter": { "Por_clasificar_vencidos": ["Succeeded", "Failed"] },
+      "type": "Scope",
+      "actions": {
+        "Calcular_alertas": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "@@conr:dataverse@@",
+              "operationId": "PerformUnboundAction",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "actionName": "sanic_mppp_capi_alertaratrasos"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Si_hay_alertas": {
+          "runAfter": { "Calcular_alertas": ["Succeeded"] },
+          "type": "If",
+          "expression": {
+            "and": [{ "greater": ["@int(coalesce(outputs('Calcular_alertas')?['body/cantidad'], 0))", 0] }]
+          },
+          "actions": {
+            "Correo_de_alertas": {
+              "runAfter": {},
+              "type": "Scope",
+              "actions": {
+                "Enviar_correo": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "@@conr:outlook@@",
+                      "operationId": "SharedMailboxSendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "MailboxAddress": "@parameters('@@ev:sanic_mppp_ev_buzoningesta@@')",
+                      "emailMessage/To": "@outputs('Calcular_alertas')?['body/destinatarios']",
+                      "emailMessage/Subject": "@outputs('Calcular_alertas')?['body/asunto']",
+                      "emailMessage/Body": "@outputs('Calcular_alertas')?['body/cuerpohtml']",
+                      "emailMessage/Importance": "Normal"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              }
+            },
+            "Teams_de_alertas": {
+              "runAfter": { "Correo_de_alertas": ["Succeeded", "Failed"] },
+              "type": "Scope",
+              "actions": {
+                "Si_hay_chat": {
+                  "runAfter": {},
+                  "type": "If",
+                  "expression": {
+                    "not": { "equals": ["@coalesce(outputs('Calcular_alertas')?['body/teamschatid'], '')", ""] }
+                  },
+                  "actions": {
+                    "Publicar_en_teams": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "@@conr:teams@@",
+                          "operationId": "PostMessageToConversation",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+                        },
+                        "parameters": {
+                          "poster": "Flow bot",
+                          "location": "Group chat",
+                          "body/recipient": "@outputs('Calcular_alertas')?['body/teamschatid']",
+                          "body/messageBody": "@concat('<p><b>', outputs('Calcular_alertas')?['body/asunto'], '</b></p>', outputs('Calcular_alertas')?['body/cuerpohtml'])"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "else": { "actions": {} }
+                }
+              }
+            }
+          },
+          "else": { "actions": {} }
+        }
+      }
     }
   }
 }

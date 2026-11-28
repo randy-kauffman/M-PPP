@@ -5,7 +5,7 @@ Inventario 11.5. Disenado en `07-flujos.md` seccion 6.
 Es la red de seguridad de todo el sistema: hace lo mismo que `MPPP-REC` y `MPPP-COM` cuando algo
 quedo a medias (DF-02). Por eso ninguno de esos dos tiene logica propia.
 
-Los cinco bloques de la seccion 6, cada uno en su ambito y **encadenados con
+Los cinco bloques de la seccion 6 (mas el sexto de DN-11, abajo), cada uno en su ambito y **encadenados con
 `runAfter: [Succeeded, Failed]`**: que un bloque falle no puede dejar sin correr a los otros
 cuatro. La mayoria de las ejecuciones termina en segundos sin nada que hacer.
 
@@ -65,6 +65,25 @@ intacto, y el flujo ACTIVO (`statecode=1, statuscode=2`). Leccion: un cambio en 
 repositorio no es un cambio en el entorno hasta que `--completar` corre y alguien relee el
 `clientdata` desplegado -- no alcanza con mirar el archivo ni con la memoria de "ya lo aplique".
 
+## DN-11 — sexto bloque: alertas de atraso (2026-11-28)
+
+Un bloque FINAL, `Alertas_de_atraso`, con el mismo blindaje de D-62: `runAfter: [Succeeded, Failed]` sobre `Por_clasificar_vencidos`.
+Como es el ultimo, su fallo no deja sin correr a ningun otro; y los cinco anteriores lo encadenan sin enterarse de el.
+Dentro, en este orden:
+
+1. `Calcular_alertas`: *Perform an unbound action* (Dataverse) con `sanic_mppp_capi_alertaratrasos`, sin entradas. La API deja la
+   Bitacora y los avisos dentro de la app, y devuelve `asunto`, `cuerpohtml`, `destinatarios`, `teamschatid` y `cantidad`.
+2. `Si_hay_alertas` (solo si `cantidad` > 0; con 0 no se manda nada), runAfter `Calcular_alertas` Succeeded, con dos ambitos
+   hermanos, cada uno el suyo para que un fallo no frene al otro:
+   - `Correo_de_alertas` > `Enviar_correo`: Outlook *Send an email from a shared mailbox (V2)* (`SharedMailboxSendEmailV2`)
+     desde el buzon `sanic_mppp_ev_buzoningesta`, Para = `destinatarios`, Asunto = `asunto`, Cuerpo = `cuerpohtml`, importancia Normal.
+   - `Teams_de_alertas` (runAfter `Correo_de_alertas` [Succeeded, Failed]) > `Si_hay_chat` (solo si `teamschatid` no esta vacio) >
+     `Publicar_en_teams`: Teams *Post message in a chat or channel* (`PostMessageToConversation`), Post as `Flow bot`, Post in
+     `Group chat`, chat = `teamschatid` (valor personalizado), mensaje = asunto en negrita + `cuerpohtml`.
+
+El correo es interno: nunca va al cliente. Si el chat no esta cargado o la publicacion falla, el correo y los avisos salen igual.
+Apagar todo: desactivar el bloque; una situacion: su umbral `atraso.horas.*` en 0.
+
 ## Divergencias declaradas respecto del diseno
 
 - El bloque 5 (vencer los que nadie clasifico) corre en **todas** las ejecuciones, no "solo en la
@@ -109,6 +128,10 @@ repositorio no es un cambio en el entorno hasta que `--completar` corre y alguie
     "outlook": {
       "referencia": "sanic_mppp_conr_outlook",
       "api": "shared_office365"
+    },
+    "teams": {
+      "referencia": "sanic_mppp_conr_teams",
+      "api": "shared_teams"
     }
   },
   "variables": [
@@ -126,5 +149,6 @@ repositorio no es un cambio en el entorno hasta que `--completar` corre y alguie
 
 - `MPPP-ING` (11.1) y `MPPP-ENV` (11.3) existen y estan ACTIVADOS: un padre activo no puede llamar
   a un hijo que nunca se publico.
-- Las dos connection references existen y estan conectadas.
+- Las tres connection references (`sanic_mppp_conr_dataverse`, `sanic_mppp_conr_outlook` y, desde DN-11, `sanic_mppp_conr_teams`, conector `shared_teams`) existen y estan conectadas. La de Teams se ata, en cada ambiente, a una conexion de Teams de una cuenta de servicio que sea MIEMBRO del chat grupal de `atraso.teams.chatid`. Las connection references de este proyecto no tienen playbook propio: se declaran aca, en `conexiones`.
+- La Custom API `sanic_mppp_capi_alertaratrasos` existe (`playbooks/custom-api/sanic_mppp_capi_alertaratrasos.md`) y los siete parametros `atraso.*` estan cargados (`herramientas/despliegue/dn11_datos.py`). Si la API no existe todavia, el sexto bloque falla ruidoso y los otros cinco corren igual.
 - La tabla de Parametros tiene cargados los cuatro umbrales (9.1).
