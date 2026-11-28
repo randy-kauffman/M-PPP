@@ -501,24 +501,34 @@
               "runAfter": {},
               "type": "Scope",
               "actions": {
-                "Enviar_correo": {
+                "Si_hay_destinatarios": {
                   "runAfter": {},
-                  "type": "OpenApiConnection",
-                  "inputs": {
-                    "host": {
-                      "connectionName": "@@conr:outlook@@",
-                      "operationId": "SharedMailboxSendEmailV2",
-                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
-                    },
-                    "parameters": {
-                      "MailboxAddress": "@parameters('@@ev:sanic_mppp_ev_buzoningesta@@')",
-                      "emailMessage/To": "@outputs('Calcular_alertas')?['body/destinatarios']",
-                      "emailMessage/Subject": "@outputs('Calcular_alertas')?['body/asunto']",
-                      "emailMessage/Body": "@outputs('Calcular_alertas')?['body/cuerpohtml']",
-                      "emailMessage/Importance": "Normal"
-                    },
-                    "authentication": "@parameters('$authentication')"
-                  }
+                  "type": "If",
+                  "expression": {
+                    "not": { "equals": ["@coalesce(outputs('Calcular_alertas')?['body/destinatarios'], '')", ""] }
+                  },
+                  "actions": {
+                    "Enviar_correo": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "@@conr:outlook@@",
+                          "operationId": "SharedMailboxSendEmailV2",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                        },
+                        "parameters": {
+                          "MailboxAddress": "@parameters('@@ev:sanic_mppp_ev_buzoningesta@@')",
+                          "emailMessage/To": "@outputs('Calcular_alertas')?['body/destinatarios']",
+                          "emailMessage/Subject": "@outputs('Calcular_alertas')?['body/asunto']",
+                          "emailMessage/Body": "@outputs('Calcular_alertas')?['body/cuerpohtml']",
+                          "emailMessage/Importance": "Normal"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "else": { "actions": {} }
                 }
               }
             },

@@ -75,11 +75,18 @@ Dentro, en este orden:
    Bitacora y los avisos dentro de la app, y devuelve `asunto`, `cuerpohtml`, `destinatarios`, `teamschatid` y `cantidad`.
 2. `Si_hay_alertas` (solo si `cantidad` > 0; con 0 no se manda nada), runAfter `Calcular_alertas` Succeeded, con dos ambitos
    hermanos, cada uno el suyo para que un fallo no frene al otro:
-   - `Correo_de_alertas` > `Enviar_correo`: Outlook *Send an email from a shared mailbox (V2)* (`SharedMailboxSendEmailV2`)
+   - `Correo_de_alertas` > `Si_hay_destinatarios` (solo si `destinatarios` no esta vacio: sin ejecutivos, supervisores ni lista fija no hay a quien escribirle) > `Enviar_correo`: Outlook *Send an email from a shared mailbox (V2)* (`SharedMailboxSendEmailV2`)
      desde el buzon `sanic_mppp_ev_buzoningesta`, Para = `destinatarios`, Asunto = `asunto`, Cuerpo = `cuerpohtml`, importancia Normal.
    - `Teams_de_alertas` (runAfter `Correo_de_alertas` [Succeeded, Failed]) > `Si_hay_chat` (solo si `teamschatid` no esta vacio) >
      `Publicar_en_teams`: Teams *Post message in a chat or channel* (`PostMessageToConversation`), Post as `Flow bot`, Post in
      `Group chat`, chat = `teamschatid` (valor personalizado), mensaje = asunto en negrita + `cuerpohtml`.
+
+**Tamano del mensaje.** La API alerta como mucho 50 solicitudes por corrida (`AlertarAtrasos.MaximoPorCorrida`), asi que el cuerpo
+tiene un techo. Cada fila de la tabla pesa unos 300 bytes en el peor caso (numero de solicitud, fecha y un detalle de hasta tres
+situaciones con cifras de cinco digitos), o sea unos 15 KB para las 50: bien por debajo del limite de un mensaje de Teams
+(~28 KB). Una prueba (`El_resumen_de_50_solicitudes_en_el_peor_caso_cabe_en_un_mensaje_de_teams`) lo comprueba; por eso el flujo
+no trunca nada. Si el tope subiera y 50 filas pudieran pasar de ese limite, habria que cortar el mensaje de Teams en 25 filas y
+cerrarlo con "y N mas".
 
 El correo es interno: nunca va al cliente. Si el chat no esta cargado o la publicacion falla, el correo y los avisos salen igual.
 Apagar todo: desactivar el bloque; una situacion: su umbral `atraso.horas.*` en 0.
