@@ -144,7 +144,7 @@ namespace Sanic.Mppp.Plugins.Datos
         /// Todas las filas de la consulta, página por página. La PRIMERA petición va sin tocar `PageInfo`; mientras la respuesta
         /// diga `MoreRecords`, se pide la siguiente con su `PagingCookie`.
         /// </summary>
-        private static List<Entity> LeerTodo(IOrganizationService servicio, QueryExpression consulta)
+        internal static List<Entity> LeerTodo(IOrganizationService servicio, QueryExpression consulta)
         {
             var filas = new List<Entity>();
             var respuesta = servicio.RetrieveMultiple(consulta);

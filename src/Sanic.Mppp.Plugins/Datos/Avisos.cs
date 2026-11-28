@@ -55,6 +55,21 @@ namespace Sanic.Mppp.Plugins.Datos
         public const int LargoCuerpo = 500;
     }
 
+    /// <summary>DN-11: un usuario habilitado con rol de Ejecutivo o de Supervisor: a quién avisar y a qué correo escribirle.</summary>
+    public sealed class DestinatarioDeAtraso
+    {
+        public DestinatarioDeAtraso(Guid usuarioId, string correo)
+        {
+            UsuarioId = usuarioId;
+            Correo = correo;
+        }
+
+        public Guid UsuarioId { get; }
+
+        /// <summary>`internalemailaddress`; nulo o vacío si el usuario no tiene.</summary>
+        public string Correo { get; }
+    }
+
     /// <summary>
     /// Avisos dentro de la app sobre la tabla nativa `appnotification` (diseno/05 DA-08: "a todos los ejecutivos, cuando un
     /// correo va a Por clasificar"). Contrato (lo fijan las pruebas `AvisosDataverseAceptacion`):
@@ -153,34 +168,72 @@ namespace Sanic.Mppp.Plugins.Datos
         /// consultas (a lo sumo cinco: rol, asignaciones directas, equipos con el rol, miembros de esos equipos, habilitados).</summary>
         private void AvisarATodosConElRol(string nombreDelRol, string titulo, string cuerpo)
         {
-            // Consulta 1: el rol. Si no existe, nadie tiene que enterarse (DA-08): que nadie tenga el rol
-            // no puede tumbar la clasificación de un correo ni la validación de una solicitud.
-            var roles = RolesDeMppp.IdsPorNombre(_servicio, new[] { nombreDelRol });
-            if (roles.Count == 0)
+            // Un Create por destinatario (DA-08: "una por solicitud y por tanda, nunca una por fila" — acá la
+            // "tanda" es el correo sin procesar, o la solicitud validada, y cada destinatario recibe la suya).
+            foreach (var usuario in UsuariosHabilitadosConRol(new[] { nombreDelRol }, new ColumnSet(false)))
             {
-                return;
+                Crear(usuario.Id, titulo, cuerpo);
+            }
+        }
+
+        /// <summary>
+        /// DN-11: los usuarios HABILITADOS con rol de Ejecutivo o de Supervisor (directo o por equipo, sin repetidos), con su
+        /// correo (`internalemailaddress`, nulo si no tiene). Mismo número fijo de consultas que
+        /// <see cref="AvisarATodosConElRol"/> (los dos nombres de rol van en la MISMA consulta de roles). Nadie con esos roles →
+        /// lista vacía, sin lanzar (no tener destinatarios no puede tumbar la alerta).
+        /// </summary>
+        public IReadOnlyList<DestinatarioDeAtraso> DestinatariosDeAtraso()
+        {
+            return UsuariosHabilitadosConRol(new[] { TablasNativas.RolEjecutivo, TablasNativas.RolSupervisor }, new ColumnSet("internalemailaddress"))
+                .Select(u => new DestinatarioDeAtraso(u.Id, u.GetAttributeValue<string>("internalemailaddress")))
+                .ToList();
+        }
+
+        /// <summary>DN-11: UN aviso dentro de la app a ese usuario (mismos recortes que los demás avisos). El enlace que abre la
+        /// solicitud sigue pendiente, igual que en el resto de los avisos (ver el resumen de la clase).</summary>
+        public void AvisarAtraso(Guid usuarioId, string titulo, string cuerpo)
+        {
+            if (usuarioId == Guid.Empty)
+            {
+                throw new ArgumentException("El id del usuario no puede estar vacío.", nameof(usuarioId));
             }
 
-            // Consultas 2 a 4: quiénes tienen ese rol, directo o por equipo (sin repetidos). Las tres tablas son
+            if (string.IsNullOrWhiteSpace(titulo))
+            {
+                throw new ArgumentException("El título del aviso no puede estar vacío.", nameof(titulo));
+            }
+
+            if (string.IsNullOrWhiteSpace(cuerpo))
+            {
+                throw new ArgumentException("El cuerpo del aviso no puede estar vacío.", nameof(cuerpo));
+            }
+
+            Crear(usuarioId, titulo, cuerpo);
+        }
+
+        private IEnumerable<Entity> UsuariosHabilitadosConRol(IReadOnlyCollection<string> nombresDeRol, ColumnSet columnas)
+        {
+            // Consulta 1: los roles. Si no existe ninguno, nadie tiene que enterarse (DA-08): que nadie tenga el rol
+            // no puede tumbar la clasificación de un correo ni la validación de una solicitud.
+            var roles = RolesDeMppp.IdsPorNombre(_servicio, nombresDeRol);
+            if (roles.Count == 0)
+            {
+                return new Entity[0];
+            }
+
+            // Consultas 2 a 4: quiénes tienen esos roles, directo o por equipo (sin repetidos). Las tres tablas son
             // intersect entities (columnas `Guid` crudas, D-59): `RolesDeMppp` ya lo resuelve.
             var usuariosConRol = RolesDeMppp.UsuariosConElRol(_servicio, roles.Keys.ToList()).ToList();
             if (usuariosConRol.Count == 0)
             {
-                return;
+                return new Entity[0];
             }
 
             // Consulta 5: de esos, quiénes están habilitados hoy.
-            var consultaUsuarios = new QueryExpression(TablasNativas.Usuario) { ColumnSet = new ColumnSet(false) };
+            var consultaUsuarios = new QueryExpression(TablasNativas.Usuario) { ColumnSet = columnas };
             consultaUsuarios.Criteria.AddCondition(ColumnaIdUsuario, ConditionOperator.In, usuariosConRol.Cast<object>().ToArray());
             consultaUsuarios.Criteria.AddCondition("isdisabled", ConditionOperator.Equal, false);
-            var usuariosHabilitados = _servicio.RetrieveMultiple(consultaUsuarios).Entities.Select(e => e.Id);
-
-            // Un Create por destinatario (DA-08: "una por solicitud y por tanda, nunca una por fila" — acá la
-            // "tanda" es el correo sin procesar, o la solicitud validada, y cada destinatario recibe la suya).
-            foreach (var usuarioId in usuariosHabilitados)
-            {
-                Crear(usuarioId, titulo, cuerpo);
-            }
+            return _servicio.RetrieveMultiple(consultaUsuarios).Entities.ToList();
         }
 
         private void Crear(Guid usuarioId, string titulo, string cuerpo)
