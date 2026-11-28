@@ -70,6 +70,13 @@ class Pruebas(unittest.TestCase):
             dn.paso_horas(dv, playbook("atraso.horas.repetir"), False, [])
         self.assertEqual(dv.escrituras, [])
 
+    def test_horas_con_la_fila_inactiva_crean_la_version_siguiente(self):
+        dv = DvSimulado([fila("atraso.horas.repetir", "8", version=1, estado=1), fila("atraso.horas.repetir", "6", version=2, estado=1)])
+        self.assertEqual(dn.paso_horas(dv, playbook("atraso.horas.repetir"), False, []), 1)
+        creada = dv.escrituras[0][2]
+        self.assertEqual((dv.escrituras[0][0], creada["sanic_version"], creada["sanic_valor"]), ("POST", 3, "8"))
+        self.assertEqual(dn.paso_horas(dv, playbook("atraso.horas.repetir"), False, []), 0)  # ya hay una activa: idempotente
+
     def test_solo_verificar_no_escribe(self):
         dv = DvSimulado()
         self.assertEqual(dn.paso_horas(dv, playbook("atraso.horas.repetir"), True, []), 1)

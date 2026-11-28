@@ -71,13 +71,16 @@ def _crear(dv, fila, valor, version, solo_verificar, informe):
 
 def paso_horas(dv, fila, solo_verificar, informe):
     nombre = fila["sanic_nombre"]
-    activas = [e for e in _existentes(dv, nombre) if e.get("statecode") == 0]
+    existentes = _existentes(dv, nombre)
+    activas = [e for e in existentes if e.get("statecode") == 0]
     if activas:
         vigente = max(activas, key=lambda e: e["sanic_version"])
         if (vigente["sanic_valor"] or "").strip() != fila["sanic_valor"].strip():
             raise ValueError(f"el parámetro {nombre} ya existe con OTRO valor; no se toca (se versiona con parametro.py)")
         return 0
-    _crear(dv, fila, fila["sanic_valor"], fila["sanic_version"], solo_verificar, informe)
+    # Existe pero está inactivo: la versión nueva es la siguiente a la más alta, nunca una que ya existe (la clave es nombre+versión).
+    version = max(e["sanic_version"] for e in existentes) + 1 if existentes else fila["sanic_version"]
+    _crear(dv, fila, fila["sanic_valor"], version, solo_verificar, informe)
     return 1
 
 
