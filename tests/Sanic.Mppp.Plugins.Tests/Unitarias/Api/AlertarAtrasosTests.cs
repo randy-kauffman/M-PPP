@@ -330,17 +330,115 @@ namespace Sanic.Mppp.Plugins.Tests.Unitarias.Api
         }
 
         [Fact]
-        public void Con_mas_solicitudes_que_una_tanda_las_consultas_crecen_por_tanda_y_nada_se_pierde()
+        public void Con_mas_solicitudes_que_una_tanda_las_consultas_crecen_por_tanda_y_se_alerta_el_tope()
         {
             var total = AtrasosDataverse.TamanoDeTanda + 1;
             for (var i = 0; i < total; i++) Solicitud("MPPP-" + i, EstadoDeLaSolicitud.NoReconocida, 30);
 
             var r = Correr();
 
-            Assert.Equal(total, r.Cantidad);
+            Assert.Equal(AlertarAtrasos.MaximoPorCorrida, r.Cantidad); // se LEE todo, pero solo se alerta el tope
             // Dos tandas de Bitácora (501 ids con tandas de 500); no hay En proceso, así que ninguna de filas.
             var deBitacora = _svc.Llamadas.Count(l => l.Operacion == "RetrieveMultiple" && l.Entidad == TablasHistorico.Bitacora);
             Assert.Equal(2, deBitacora);
+        }
+
+        // ------------------------------------------------------------------ tope por corrida y aislamiento
+
+        [Fact]
+        public void Alerta_como_mucho_50_por_corrida_las_mas_viejas_y_las_otras_10_en_la_siguiente()
+        {
+            Usuario("ana@x.com", _rolEjecutivo);
+            var ids = new System.Collections.Generic.List<Guid>();
+            for (var i = 0; i < 60; i++) ids.Add(Solicitud("MPPP-" + i.ToString("000"), EstadoDeLaSolicitud.NoReconocida, 100 + i)); // la 59 es la más vieja
+
+            var primera = Correr();
+
+            Assert.Equal(AlertarAtrasos.MaximoPorCorrida, primera.Cantidad);
+            Assert.Equal("MPPP: 50 solicitud(es) atrasada(s)", primera.Asunto);
+            var alertadas = ids.Where(id => Alertas(id).Any(e => e.Contains("sanic_detalle"))).ToList();
+            Assert.Equal(50, alertadas.Count);
+            Assert.Equal(ids.Skip(10), alertadas); // quedaron afuera las 10 más nuevas (índices 0 a 9)
+            Assert.Equal(50, _svc.Registros(TablasNativas.Notificacion).Count);
+
+            var segunda = Correr(); // las 50 recién alertadas están dentro de las 8 h de repetir: salen las 10 que faltaban
+
+            Assert.Equal(10, segunda.Cantidad);
+            Assert.All(ids.Take(10), id => Assert.Single(Alertas(id), e => e.Contains("sanic_detalle")));
+            Assert.Equal(60, _svc.Registros(TablasHistorico.Bitacora).Count(b => b.GetAttributeValue<OptionSetValue>("sanic_evento").Value == (int)EventoDeBitacora.AlertaDeAtraso));
+        }
+
+        [Fact]
+        public void El_resumen_de_50_solicitudes_en_el_peor_caso_cabe_en_un_mensaje_de_teams()
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                var s = Solicitud("MPPP-" + (10000000 + i), EstadoDeLaSolicitud.EnProceso, 99999);
+                Fila(s, 1, EstadoDeLaFila.Validada, 99999);
+                Fila(s, 2, EstadoDeLaFila.Digitada, 99999, 99999);
+            }
+
+            var r = Correr();
+
+            Assert.Equal(50, r.Cantidad);
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(r.CuerpoHtml) < 28 * 1024, "el cuerpo tiene que quedar bajo ~28 KB");
+        }
+
+        [Fact]
+        public void Un_aviso_que_falla_para_un_usuario_no_corta_a_los_demas_ni_la_bitacora_ni_la_salida()
+        {
+            var ana = Usuario("ana@x.com", _rolEjecutivo);
+            var rota = Usuario("rota@x.com", _rolEjecutivo);
+            var sup = Usuario("sup@x.com", _rolSupervisor);
+            var a = Solicitud("MPPP-00000001", EstadoDeLaSolicitud.NoReconocida, 30);
+            var b = Solicitud("MPPP-00000002", EstadoDeLaSolicitud.NoReconocida, 31);
+            var rastro = new System.Collections.Generic.List<string>();
+            var servicio = new FallaAvisosDe(_svc, rota);
+
+            var r = new AlertarAtrasos(new AtrasosDataverse(servicio), new SolicitudesDataverse(servicio), new CatalogosDataverse(servicio), new AvisosDataverse(servicio), rastro.Add).Ejecutar(Ahora);
+
+            Assert.Equal(2, r.Cantidad);
+            Assert.Equal("ana@x.com;rota@x.com;sup@x.com", r.Destinatarios);
+            Assert.Single(Alertas(a), e => e.Contains("sanic_detalle"));
+            Assert.Single(Alertas(b), e => e.Contains("sanic_detalle"));
+            var duenos = _svc.Registros(TablasNativas.Notificacion).Select(n => n.GetAttributeValue<EntityReference>("ownerid").Id).ToList();
+            Assert.Equal(4, duenos.Count); // ana y sup, por las dos solicitudes
+            Assert.DoesNotContain(rota, duenos);
+            Assert.Equal(2, duenos.Count(d => d == ana));
+            Assert.Equal(2, duenos.Count(d => d == sup));
+            Assert.Equal(2, rastro.Count);
+            Assert.DoesNotContain(rastro, l => l.Contains("MPPP-") || l.Contains("rota@") || l.Contains(rota.ToString()));
+        }
+
+        /// <summary>Un servicio que se rompe al crear el aviso de UN usuario y deja pasar todo lo demás.</summary>
+        private sealed class FallaAvisosDe : IOrganizationService
+        {
+            private readonly OrganizationServiceEnMemoria _real;
+            private readonly Guid _usuario;
+
+            public FallaAvisosDe(OrganizationServiceEnMemoria real, Guid usuario)
+            {
+                _real = real;
+                _usuario = usuario;
+            }
+
+            public Guid Create(Entity entity)
+            {
+                if (entity.LogicalName == TablasNativas.Notificacion && entity.GetAttributeValue<EntityReference>("ownerid")?.Id == _usuario)
+                {
+                    throw new InvalidOperationException("falla simulada con datos: rota@x.com MPPP-00000001");
+                }
+
+                return _real.Create(entity);
+            }
+
+            public Entity Retrieve(string entityName, Guid id, Microsoft.Xrm.Sdk.Query.ColumnSet columnSet) => _real.Retrieve(entityName, id, columnSet);
+            public void Update(Entity entity) => _real.Update(entity);
+            public void Delete(string entityName, Guid id) => _real.Delete(entityName, id);
+            public OrganizationResponse Execute(OrganizationRequest request) => _real.Execute(request);
+            public void Associate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => _real.Associate(entityName, entityId, relationship, relatedEntities);
+            public void Disassociate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => _real.Disassociate(entityName, entityId, relationship, relatedEntities);
+            public EntityCollection RetrieveMultiple(Microsoft.Xrm.Sdk.Query.QueryBase query) => _real.RetrieveMultiple(query);
         }
 
         // ------------------------------------------------------------------ el envoltorio IPlugin

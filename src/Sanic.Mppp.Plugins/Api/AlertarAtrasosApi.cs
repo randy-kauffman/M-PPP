@@ -49,7 +49,7 @@ namespace Sanic.Mppp.Plugins.Api
 
                 var servicio = fabrica.CreateOrganizationService(null);
                 var alertar = new AlertarAtrasos(
-                    new AtrasosDataverse(servicio), new SolicitudesDataverse(servicio), new CatalogosDataverse(servicio), new AvisosDataverse(servicio));
+                    new AtrasosDataverse(servicio), new SolicitudesDataverse(servicio), new CatalogosDataverse(servicio), new AvisosDataverse(servicio), linea => trace.Trace(linea));
 
                 var ahoraUtc = DateTime.SpecifyKind(contexto.OperationCreatedOn, DateTimeKind.Utc);
                 var resultado = alertar.Ejecutar(ahoraUtc);

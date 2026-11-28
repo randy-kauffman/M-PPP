@@ -37,6 +37,8 @@ namespace Sanic.Mppp.Plugins.Api
     ///    <see cref="AlertasDeAtraso.Evaluar"/>;
     ///  - por cada solicitud atrasada: UN evento "Alerta de atraso" en la Bitácora (origen Custom API, fila 0, sin actor, con el
     ///    detalle) y UN aviso dentro de la app a cada Ejecutivo o Supervisor habilitado (directo o por equipo);
+    ///  - alerta como mucho <see cref="MaximoPorCorrida"/> solicitudes por corrida, las más viejas; el resto sale en las siguientes;
+    ///  - un aviso que falla se traza (sin datos) y se sigue: no aborta la corrida ni los demás avisos;
     ///  - sin nada que alertar NO escribe nada y devuelve <see cref="ResultadoDeAlertas.Vacio"/>;
     ///  - el correo es UN resumen por corrida: tabla Solicitud | Recibida | Qué falta, todo escapado, fechas en
     ///    `respuesta.zonahoraria` (por defecto -06:00, como el acuse). Destinatarios: los correos de esos usuarios más los fijos.
@@ -51,13 +53,25 @@ namespace Sanic.Mppp.Plugins.Api
         public const string ParametroCorreos = "atraso.correos";
         public const string ParametroTeamsChatId = "atraso.teams.chatid";
 
+        /// <summary>
+        /// Tope de solicitudes que alertan por corrida: las 50 más viejas por `sanic_fecharecibido`. Motivo: cada solicitud cuesta un
+        /// evento de Bitácora y un `Create` por destinatario dentro de la ventana síncrona de 2 minutos del plugin (con 10 destinatarios,
+        /// 50 solicitudes son 550 escrituras), y el resumen tiene que caber en un correo y en un mensaje de Teams (~28 KB). Las que
+        /// quedan afuera no dejaron evento de Bitácora, así que la corrida siguiente (10 minutos después) las vuelve a encontrar sin
+        /// esperar las horas de repetición.
+        /// </summary>
+        public const int MaximoPorCorrida = 50;
+
         private readonly AtrasosDataverse _atrasos;
         private readonly SolicitudesDataverse _solicitudes;
         private readonly CatalogosDataverse _catalogos;
         private readonly AvisosDataverse _avisos;
+        private readonly Action<string> _trazar;
 
-        public AlertarAtrasos(AtrasosDataverse atrasos, SolicitudesDataverse solicitudes, CatalogosDataverse catalogos, AvisosDataverse avisos)
+        /// <param name="trazar">Dónde dejar rastro de un aviso que falló (el trace del plugin); nulo = no se traza. Nunca recibe datos.</param>
+        public AlertarAtrasos(AtrasosDataverse atrasos, SolicitudesDataverse solicitudes, CatalogosDataverse catalogos, AvisosDataverse avisos, Action<string> trazar = null)
         {
+            _trazar = trazar ?? (_ => { });
             _atrasos = atrasos ?? throw new ArgumentNullException(nameof(atrasos));
             _solicitudes = solicitudes ?? throw new ArgumentNullException(nameof(solicitudes));
             _catalogos = catalogos ?? throw new ArgumentNullException(nameof(catalogos));
@@ -80,25 +94,19 @@ namespace Sanic.Mppp.Plugins.Api
             var desfase = LeerDesfase();
 
             var solicitudes = _atrasos.Leer();
-            var atrasadas = AlertasDeAtraso.Evaluar(solicitudes, umbrales, ahoraUtc);
-            if (atrasadas.Count == 0)
+            var evaluadas = AlertasDeAtraso.Evaluar(solicitudes, umbrales, ahoraUtc);
+            if (evaluadas.Count == 0)
             {
                 return ResultadoDeAlertas.Vacio;
             }
 
-            var destinatarios = _avisos.DestinatariosDeAtraso();
-            foreach (var atraso in atrasadas)
-            {
-                _solicitudes.RegistrarEvento(atraso.SolicitudId, ahoraUtc, EventoDeBitacora.AlertaDeAtraso, OrigenDelEvento.CustomAPI, 0, null, atraso.Detalle);
-                var titulo = "Solicitud " + atraso.Numero + " atrasada";
-                foreach (var destinatario in destinatarios)
-                {
-                    _avisos.AvisarAtraso(destinatario.UsuarioId, titulo, atraso.Detalle);
-                }
-            }
-
+            // Tope por corrida: las más viejas primero (OrderBy es estable: a igual fecha, el orden en que llegaron).
             var recibidas = solicitudes.ToDictionary(s => s.Id, s => s.FechaRecibido);
-            return new ResultadoDeAlertas
+            var atrasadas = evaluadas.OrderBy(a => recibidas[a.SolicitudId]).Take(MaximoPorCorrida).ToList();
+
+            // Primero se arma TODO lo que no escribe (destinatarios, títulos y el resumen): si algo falla acá, no queda nada a medias.
+            var destinatarios = _avisos.DestinatariosDeAtraso();
+            var resultado = new ResultadoDeAlertas
             {
                 Cantidad = atrasadas.Count,
                 Asunto = "MPPP: " + atrasadas.Count.ToString(CultureInfo.InvariantCulture) + " solicitud(es) atrasada(s)",
@@ -106,6 +114,27 @@ namespace Sanic.Mppp.Plugins.Api
                 Destinatarios = UnirDestinatarios(destinatarios.Select(d => d.Correo), correosFijos),
                 TeamsChatId = chatId,
             };
+
+            // Después se escribe: por solicitud, el evento de Bitácora y luego los avisos. Un aviso que falla no tumba la corrida.
+            foreach (var atraso in atrasadas)
+            {
+                _solicitudes.RegistrarEvento(atraso.SolicitudId, ahoraUtc, EventoDeBitacora.AlertaDeAtraso, OrigenDelEvento.CustomAPI, 0, null, atraso.Detalle);
+                var titulo = "Solicitud " + atraso.Numero + " atrasada";
+                foreach (var destinatario in destinatarios)
+                {
+                    try
+                    {
+                        _avisos.AvisarAtraso(destinatario.UsuarioId, titulo, atraso.Detalle);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Sin datos en el trace: ni usuario, ni solicitud, ni el mensaje de la excepción (puede traerlos).
+                        _trazar("AlertarAtrasos: no se pudo crear un aviso dentro de la app (" + ex.GetType().Name + "); se sigue con los demás.");
+                    }
+                }
+            }
+
+            return resultado;
         }
 
         // ------------------------------------------------------------------ parámetros
