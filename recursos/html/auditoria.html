@@ -23,6 +23,7 @@
   --ph-acu:#0b7a75;
   --ph-reg:#8a5a00;
   --ph-cie:#0e700e;
+  --ph-ale:#b3261e;
   --f-ui:"Segoe UI","Segoe UI Web (West European)",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
   color-scheme:light;
 }
@@ -139,6 +140,7 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .c-acu{color:var(--ph-acu)}
 .c-reg{color:var(--ph-reg)}
 .c-cie{color:var(--ph-cie)}
+.c-ale{color:var(--ph-ale)}
 .rules{margin:6px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--text)}
 .rules li{padding:4px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .aviso{color:var(--muted);font-size:13px;padding:10px 0}
@@ -149,7 +151,7 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 }
 @media print{
   :root{--bg:#fff;--surface:#fff;--surface2:#fff;--line:#bbb;--text:#000;--muted:#333;--brand:#000;
-    --ph-rec:#333;--ph-val:#333;--ph-acu:#333;--ph-reg:#333;--ph-cie:#333;--bad:#000}
+    --ph-rec:#333;--ph-val:#333;--ph-acu:#333;--ph-reg:#333;--ph-cie:#333;--ph-ale:#333;--bad:#000}
   body{padding:0;font-size:11pt}
   .tl-bar{display:none}
   .card{border-color:#999;border-left:3px solid #333;background:#fff}
@@ -204,7 +206,8 @@ button,select{font:inherit;color:inherit;cursor:pointer}
     val: "Validación",
     acu: "Acuse",
     reg: "Trabajo sobre los registros",
-    cie: "Cierre y respuesta"
+    cie: "Cierre y respuesta",
+    ale: "Alertas"
   };
 
   // Valores del choice global sanic_mppp_ch_eventobitacora (sin eventos de incidencia)
@@ -224,7 +227,8 @@ button,select{font:inherit;color:inherit;cursor:pointer}
     159460011: ["cie", "Respuesta final enviada"],
     159460012: ["cie", "Cerrada"],
     159460013: ["cie", "No reconocida atendida"],
-    159460014: ["cie", "Descartada"]
+    159460014: ["cie", "Descartada"],
+    159460022: ["ale", "Alerta de atraso"]
   };
   var EV_ACUSE_ENVIADO = 159460004, EV_VALIDACION = 159460002, EV_RESPUESTA_ENVIADA = 159460011;
 
