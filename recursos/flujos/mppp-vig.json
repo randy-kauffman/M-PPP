@@ -518,7 +518,7 @@
                           "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
                         },
                         "parameters": {
-                          "MailboxAddress": "@parameters('@@ev:sanic_mppp_ev_buzoningesta@@')",
+                          "emailMessage/MailboxAddress": "@parameters('@@ev:sanic_mppp_ev_buzoningesta@@')",
                           "emailMessage/To": "@outputs('Calcular_alertas')?['body/destinatarios']",
                           "emailMessage/Subject": "@outputs('Calcular_alertas')?['body/asunto']",
                           "emailMessage/Body": "@outputs('Calcular_alertas')?['body/cuerpohtml']",

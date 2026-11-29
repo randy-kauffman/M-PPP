@@ -88,6 +88,12 @@ situaciones con cifras de cinco digitos), o sea unos 15 KB para las 50: bien por
 no trunca nada. Si el tope subiera y 50 filas pudieran pasar de ese limite, habria que cortar el mensaje de Teams en 25 filas y
 cerrarlo con "y N mas".
 
+**Nombres de parametros verificados contra el swagger (2026-11-28).** Outlook `SharedMailboxSendEmailV2` lleva el buzon dentro del
+cuerpo: `emailMessage/MailboxAddress` (no `MailboxAddress` suelto; la plataforma lo rechazo con `WorkflowOperationParametersExtraParameter`).
+Teams `PostMessageToConversation`: `poster`, `location`, `body/recipient`, `body/messageBody`, aceptados tal cual. Probado en vivo: la
+primera corrida real alerto 16 solicitudes (9 sin ZZ de pruebas viejas, 6 ZZ y 1 ZZ de la prueba); el correo y el mensaje de Teams
+(~2.8 KB) las llevaron todas, y las corridas siguientes dentro de las 8 h devolvieron `cantidad` 0.
+
 El correo es interno: nunca va al cliente. Si el chat no esta cargado o la publicacion falla, el correo y los avisos salen igual.
 Apagar todo: desactivar el bloque; una situacion: su umbral `atraso.horas.*` en 0.
 
