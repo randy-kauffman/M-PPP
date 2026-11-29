@@ -115,6 +115,45 @@ namespace Sanic.Mppp.Plugins.Datos
         }
 
         /// <summary>
+        /// El valor efectivo de una variable de entorno por su `schemaname`: el `value` de su `environmentvariablevalue` si lo hay
+        /// y no está en blanco; si no, su `defaultvalue`; si no existe la definición o ambos están vacíos, "". DOS consultas fijas
+        /// (definición, valor). Nunca lanza por ausencia.
+        /// </summary>
+        public string VariableDeEntorno(string schemaName)
+        {
+            if (string.IsNullOrWhiteSpace(schemaName))
+            {
+                throw new ArgumentException("El nombre de la variable no puede estar vacío.", nameof(schemaName));
+            }
+
+            var consultaDefinicion = new QueryExpression("environmentvariabledefinition")
+            {
+                ColumnSet = new ColumnSet("defaultvalue"),
+                TopCount = 1
+            };
+            consultaDefinicion.Criteria.AddCondition("schemaname", ConditionOperator.Equal, schemaName);
+            var definicion = _servicio.RetrieveMultiple(consultaDefinicion).Entities.FirstOrDefault();
+            if (definicion == null)
+            {
+                return string.Empty;
+            }
+
+            var consultaValor = new QueryExpression("environmentvariablevalue")
+            {
+                ColumnSet = new ColumnSet("value"),
+                TopCount = 1
+            };
+            consultaValor.Criteria.AddCondition("environmentvariabledefinitionid", ConditionOperator.Equal, definicion.Id);
+            var valor = _servicio.RetrieveMultiple(consultaValor).Entities.FirstOrDefault()?.GetAttributeValue<string>("value");
+            if (!string.IsNullOrWhiteSpace(valor))
+            {
+                return valor.Trim();
+            }
+
+            return definicion.GetAttributeValue<string>("defaultvalue")?.Trim() ?? string.Empty;
+        }
+
+        /// <summary>
         /// Las reglas ACTIVAS de ese nivel, como las necesita el motor. UNA consulta. `DependeDe` sale de `sanic_dependede`
         /// separado por comas, sin espacios a los lados, sin vacíos; nulo o en blanco → lista vacía. `Efecto` de `sanic_efecto`;
         /// `Orden` de `sanic_orden`; `MensajeCliente` de `sanic_mensajecliente` (puede ser nulo). El orden de la lista no importa:

@@ -259,6 +259,99 @@ namespace Sanic.Mppp.Plugins.Tests.Unitarias.Api
             Assert.Contains("Por clasificar sin atender desde hace 30 h.", r.CuerpoHtml);
         }
 
+        // ------------------------------------------------------------------ enlaces (addendum DN-11)
+
+        private Guid VariableUrl(string valorPorDefecto, string valorDelEntorno = null)
+        {
+            var def = _svc.Sembrar(new Entity("environmentvariabledefinition") { ["schemaname"] = AlertarAtrasos.VariableUrlApp, ["defaultvalue"] = valorPorDefecto });
+            if (valorDelEntorno != null)
+            {
+                _svc.Sembrar(new Entity("environmentvariablevalue") { ["environmentvariabledefinitionid"] = new EntityReference("environmentvariabledefinition", def), ["value"] = valorDelEntorno });
+            }
+
+            return def;
+        }
+
+        [Fact]
+        public void Con_la_variable_de_entorno_el_numero_es_un_enlace_a_la_solicitud_y_al_final_va_abrir_mppp()
+        {
+            VariableUrl(null, "https://org.crm.dynamics.com/main.aspx?appid=7221de0a-9db6-f111-aaad-000d3a350099");
+            var s = Solicitud("MPPP-00000001", EstadoDeLaSolicitud.NoReconocida, 30);
+
+            var html = Correr().CuerpoHtml;
+
+            Assert.Contains("<td><a href=\"https://org.crm.dynamics.com/main.aspx?appid=7221de0a-9db6-f111-aaad-000d3a350099&amp;pagetype=entityrecord&amp;etn=sanic_mppp_tbl_solicitud&amp;id=" + s.ToString("D") + "\">MPPP-00000001</a></td>", html);
+            Assert.EndsWith("<p><a href=\"https://org.crm.dynamics.com/main.aspx?appid=7221de0a-9db6-f111-aaad-000d3a350099\">Abrir MPPP</a></p>", html);
+        }
+
+        [Fact]
+        public void El_valor_del_entorno_gana_sobre_el_por_defecto_y_el_por_defecto_vale_si_no_hay_valor()
+        {
+            VariableUrl("https://defecto.example/main.aspx?appid=1");
+            Solicitud("MPPP-00000001", EstadoDeLaSolicitud.NoReconocida, 30);
+            Assert.Contains("https://defecto.example/main.aspx?appid=1&amp;pagetype=entityrecord", Correr().CuerpoHtml);
+        }
+
+        [Fact]
+        public void Sin_variable_o_vacia_o_con_esquema_peligroso_el_cuerpo_es_identico_al_de_siempre()
+        {
+            Solicitud("MPPP-00000001", EstadoDeLaSolicitud.NoReconocida, 30);
+            var sinVariable = Correr().CuerpoHtml;
+            Assert.DoesNotContain("<a ", sinVariable);
+            Assert.EndsWith("</table>", sinVariable);
+
+            foreach (var raro in new[] { "", "   ", "javascript:alert(1)", "/main.aspx?appid=1" })
+            {
+                var otro = new AlertarAtrasosTests();
+                otro.VariableUrl("x", raro);
+                otro.Solicitud("MPPP-00000001", EstadoDeLaSolicitud.NoReconocida, 30);
+                Assert.Equal(sinVariable, otro.Correr().CuerpoHtml);
+            }
+        }
+
+        [Fact]
+        public void Una_base_sin_signo_de_pregunta_usa_pregunta_y_los_atributos_van_escapados()
+        {
+            VariableUrl(null, "https://x.example/app\"><script>");
+            Solicitud("MPPP-<b>1</b>", EstadoDeLaSolicitud.NoReconocida, 30);
+
+            var html = Correr().CuerpoHtml;
+
+            Assert.Contains("https://x.example/app&quot;&gt;&lt;script&gt;?pagetype=entityrecord&amp;etn=", html);
+            Assert.DoesNotContain("<script>", html);
+            Assert.Contains(">MPPP-&lt;b&gt;1&lt;/b&gt;</a>", html);
+        }
+
+        [Fact]
+        public void El_aviso_de_atraso_lleva_la_accion_abrir_solicitud_con_url_relativa_y_los_otros_avisos_no_llevan_data()
+        {
+            Usuario("ana@x.com", _rolEjecutivo);
+            var s = Solicitud("MPPP-00000001", EstadoDeLaSolicitud.NoReconocida, 30);
+
+            Correr();
+
+            var aviso = Assert.Single(_svc.Registros(TablasNativas.Notificacion));
+            Assert.Equal(
+                "{\"actions\":[{\"title\":\"Abrir solicitud\",\"data\":{\"type\":\"url\",\"url\":\"?pagetype=entityrecord&etn=sanic_mppp_tbl_solicitud&id=" + s.ToString("D") + "\",\"navigationTarget\":\"inline\"}}]}",
+                aviso.GetAttributeValue<string>("data"));
+
+            new AvisosDataverse(_svc).AvisarAEjecutivos(s, "t", "c");
+            Assert.Contains(_svc.Registros(TablasNativas.Notificacion), n => !n.Contains("data"));
+        }
+
+        [Fact]
+        public void El_data_del_aviso_es_json_valido_y_cabe_en_el_limite_de_la_columna()
+        {
+            var json = AvisosDataverse.DatosAbrirSolicitud(Guid.NewGuid());
+            using (var flujo = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
+            {
+                Assert.NotNull(new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(System.Collections.Generic.Dictionary<string, object>),
+                    new System.Runtime.Serialization.Json.DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).ReadObject(flujo));
+            }
+
+            Assert.True(json.Length < 5000);
+        }
+
         // ------------------------------------------------------------------ configuración
 
         [Theory]

@@ -26,7 +26,7 @@ class Enums(unittest.TestCase):
         self.assertIn("RechazadaEnAS400 = 159460006,", texto)
         for nombre in re.findall(r"^\s+(\w+) = \d+,$", texto, re.M):
             self.assertRegex(nombre, r"^[A-Za-z_][A-Za-z0-9_]*$")
-        self.assertEqual(len(re.findall(r"public enum ", texto)), 14)
+        self.assertEqual(len(re.findall(r"public enum ", texto)), 15)
 
 
 if __name__ == "__main__":

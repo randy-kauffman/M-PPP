@@ -53,6 +53,11 @@ namespace Sanic.Mppp.Plugins.Api
         public const string ParametroCorreos = "atraso.correos";
         public const string ParametroTeamsChatId = "atraso.teams.chatid";
 
+        /// <summary>Addendum DN-11 (enlaces): `schemaname` de la variable de entorno con la URL base de la app (con `?appid=`).</summary>
+        public const string VariableUrlApp = "sanic_mppp_ev_urlapp";
+
+        private const string TablaSolicitud = "sanic_mppp_tbl_solicitud";
+
         /// <summary>
         /// Tope de solicitudes que alertan por corrida: las 50 más viejas por `sanic_fecharecibido`. Motivo: cada solicitud cuesta un
         /// evento de Bitácora y un `Create` por destinatario dentro de la ventana síncrona de 2 minutos del plugin (con 10 destinatarios,
@@ -106,11 +111,12 @@ namespace Sanic.Mppp.Plugins.Api
 
             // Primero se arma TODO lo que no escribe (destinatarios, títulos y el resumen): si algo falla acá, no queda nada a medias.
             var destinatarios = _avisos.DestinatariosDeAtraso();
+            var urlApp = BaseDeLaApp(_catalogos.VariableDeEntorno(VariableUrlApp));
             var resultado = new ResultadoDeAlertas
             {
                 Cantidad = atrasadas.Count,
                 Asunto = "MPPP: " + atrasadas.Count.ToString(CultureInfo.InvariantCulture) + " solicitud(es) atrasada(s)",
-                CuerpoHtml = ArmarCuerpo(atrasadas, recibidas, desfase),
+                CuerpoHtml = ArmarCuerpo(atrasadas, recibidas, desfase, urlApp),
                 Destinatarios = UnirDestinatarios(destinatarios.Select(d => d.Correo), correosFijos),
                 TeamsChatId = chatId,
             };
@@ -124,7 +130,7 @@ namespace Sanic.Mppp.Plugins.Api
                 {
                     try
                     {
-                        _avisos.AvisarAtraso(destinatario.UsuarioId, titulo, atraso.Detalle);
+                        _avisos.AvisarAtraso(destinatario.UsuarioId, titulo, atraso.Detalle, atraso.SolicitudId);
                     }
                     catch (Exception ex)
                     {
@@ -227,7 +233,7 @@ namespace Sanic.Mppp.Plugins.Api
         }
 
         /// <summary>La tabla del correo y del chat. Todo lo que viene de datos pasa por <see cref="WebUtility.HtmlEncode"/>.</summary>
-        private static string ArmarCuerpo(IReadOnlyList<AtrasoDeSolicitud> atrasadas, IDictionary<Guid, DateTime> recibidas, TimeSpan desfase)
+        private static string ArmarCuerpo(IReadOnlyList<AtrasoDeSolicitud> atrasadas, IDictionary<Guid, DateTime> recibidas, TimeSpan desfase, string urlApp)
         {
             var sb = new StringBuilder();
             sb.Append("<p>Estas solicitudes llevan demasiado tiempo sin atenderse o sin terminarse:</p>");
@@ -238,14 +244,42 @@ namespace Sanic.Mppp.Plugins.Api
                 var recibida = recibidas.TryGetValue(atraso.SolicitudId, out var fecha)
                     ? (fecha + desfase).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
                     : string.Empty;
-                sb.Append("<tr><td>").Append(WebUtility.HtmlEncode(atraso.Numero))
+                sb.Append("<tr><td>").Append(CeldaDeSolicitud(atraso, urlApp))
                   .Append("</td><td>").Append(WebUtility.HtmlEncode(recibida))
                   .Append("</td><td>").Append(WebUtility.HtmlEncode(atraso.Detalle))
                   .Append("</td></tr>");
             }
 
             sb.Append("</table>");
+            if (urlApp.Length > 0)
+            {
+                sb.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(urlApp)).Append("\">Abrir MPPP</a></p>");
+            }
+
             return sb.ToString();
+        }
+
+        /// <summary>El número de la solicitud, escapado; con la URL de la app es un enlace que abre esa solicitud.</summary>
+        private static string CeldaDeSolicitud(AtrasoDeSolicitud atraso, string urlApp)
+        {
+            var numero = WebUtility.HtmlEncode(atraso.Numero);
+            if (urlApp.Length == 0)
+            {
+                return numero;
+            }
+
+            var separador = urlApp.IndexOf('?') >= 0 ? "&" : "?";
+            var url = urlApp + separador + "pagetype=entityrecord&etn=" + TablaSolicitud + "&id=" + atraso.SolicitudId.ToString("D", CultureInfo.InvariantCulture);
+            return "<a href=\"" + WebUtility.HtmlEncode(url) + "\">" + numero + "</a>";
+        }
+
+        /// <summary>La URL base si es absoluta http/https (nunca `javascript:` ni nada raro); si no, "" (sin enlaces).</summary>
+        private static string BaseDeLaApp(string valor)
+        {
+            var texto = valor?.Trim() ?? string.Empty;
+            return Uri.TryCreate(texto, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+                ? texto
+                : string.Empty;
         }
     }
 }

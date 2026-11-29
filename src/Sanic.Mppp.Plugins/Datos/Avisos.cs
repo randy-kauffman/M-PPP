@@ -81,8 +81,8 @@ namespace Sanic.Mppp.Plugins.Datos
     ///    que nadie tenga el rol no puede tumbar la clasificación de un correo;
     ///  - un usuario repetido (el rol asignado dos veces, o por dos caminos) recibe UN solo aviso;
     ///  - título o cuerpo vacíos, o solicitud vacía: <see cref="ArgumentException"/> antes de tocar el servicio.
-    /// El enlace que abre la solicitud desde la campana se agrega cuando se verifique en Dev la forma exacta de `data`
-    /// (PENDIENTES §B): hoy el aviso nombra la solicitud en el título y en el cuerpo.
+    /// El aviso de atraso (solo ese) lleva en `data` la acción "Abrir solicitud" (<see cref="DatosAbrirSolicitud"/>); los demás
+    /// avisos nombran la solicitud en el título y en el cuerpo.
     /// </summary>
     public sealed class AvisosDataverse : IAvisos
     {
@@ -189,9 +189,9 @@ namespace Sanic.Mppp.Plugins.Datos
                 .ToList();
         }
 
-        /// <summary>DN-11: UN aviso dentro de la app a ese usuario (mismos recortes que los demás avisos). El enlace que abre la
-        /// solicitud sigue pendiente, igual que en el resto de los avisos (ver el resumen de la clase).</summary>
-        public void AvisarAtraso(Guid usuarioId, string titulo, string cuerpo)
+        /// <summary>DN-11: UN aviso dentro de la app a ese usuario (mismos recortes que los demás avisos). Con
+        /// `solicitudId` lleva la acción "Abrir solicitud" en `data`; sin él (vacío) no lleva `data`.</summary>
+        public void AvisarAtraso(Guid usuarioId, string titulo, string cuerpo, Guid solicitudId = default(Guid))
         {
             if (usuarioId == Guid.Empty)
             {
@@ -208,8 +208,21 @@ namespace Sanic.Mppp.Plugins.Datos
                 throw new ArgumentException("El cuerpo del aviso no puede estar vacío.", nameof(cuerpo));
             }
 
-            Crear(usuarioId, titulo, cuerpo);
+            Crear(usuarioId, titulo, cuerpo, solicitudId == Guid.Empty ? null : DatosAbrirSolicitud(solicitudId));
         }
+
+        /// <summary>
+        /// Addendum DN-11: el JSON de `data` con la acción "Abrir solicitud" (Microsoft Learn, "Send in-app notifications within
+        /// model-driven apps": `actions[].title` y `actions[].data` con `type` "url", `url` y `navigationTarget`). La URL es
+        /// RELATIVA y empieza con `?` (formato admitido): abre la solicitud dentro de la misma app, sin variable de entorno.
+        /// </summary>
+        public static string DatosAbrirSolicitud(Guid solicitudId)
+        {
+            return "{\"actions\":[{\"title\":\"" + TituloAccionAbrir + "\",\"data\":{\"type\":\"url\",\"url\":\"?pagetype=entityrecord&etn=sanic_mppp_tbl_solicitud&id="
+                + solicitudId.ToString("D", System.Globalization.CultureInfo.InvariantCulture) + "\",\"navigationTarget\":\"inline\"}}]}";
+        }
+
+        public const string TituloAccionAbrir = "Abrir solicitud";
 
         private IEnumerable<Entity> UsuariosHabilitadosConRol(IReadOnlyCollection<string> nombresDeRol, ColumnSet columnas)
         {
@@ -236,7 +249,7 @@ namespace Sanic.Mppp.Plugins.Datos
             return _servicio.RetrieveMultiple(consultaUsuarios).Entities.ToList();
         }
 
-        private void Crear(Guid usuarioId, string titulo, string cuerpo)
+        private void Crear(Guid usuarioId, string titulo, string cuerpo, string datos = null)
         {
             var aviso = new Entity(TablasNativas.Notificacion)
             {
@@ -244,6 +257,11 @@ namespace Sanic.Mppp.Plugins.Datos
                 ["body"] = Recortar(cuerpo, TablasNativas.LargoCuerpo),
                 ["ownerid"] = new EntityReference(TablasNativas.Usuario, usuarioId),
             };
+            if (datos != null)
+            {
+                aviso["data"] = datos;
+            }
+
             _servicio.Create(aviso);
         }
 
