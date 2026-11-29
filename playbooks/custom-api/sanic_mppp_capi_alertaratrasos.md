@@ -4,7 +4,7 @@ DN-11 (`diseno/DIRECTRICES-NUEVAS.md`, "Alertas de atraso dentro y fuera de la a
 
 Precondición: el paquete `sanic_mppp_pkg_plugins` tiene que estar registrado
 (`playbooks/paquete-plugins/sanic_mppp_pkg_plugins.md`) con
-`Sanic.Mppp.Plugins.Api.AlertarAtrasosApi` entre sus `tipos` (ensamblado 1.0.33.0 o posterior): esta API apunta a un
+`Sanic.Mppp.Plugins.Api.AlertarAtrasosApi` entre sus `tipos` (ensamblado 1.0.34.0 o posterior): esta API apunta a un
 `plugintype` que solo existe después de subir el paquete.
 
 **Qué hace.** La llama solo `MPPP-VIG`, con la cuenta de servicio, una vez por corrida. Lee los parámetros `atraso.*`,
@@ -96,7 +96,7 @@ No es una API de personas ni del RPA.
 
 ## 3. Precondiciones
 
-- El paquete de plugins registrado, con `Sanic.Mppp.Plugins.Api.AlertarAtrasosApi` entre sus `plugintype` (ensamblado 1.0.33.0 o posterior).
+- El paquete de plugins registrado, con `Sanic.Mppp.Plugins.Api.AlertarAtrasosApi` entre sus `plugintype` (ensamblado 1.0.34.0 o posterior).
 - El privilegio `prvCreatesanic_mppp_tbl_solicitud` existe (lo crea la tabla Solicitud, ya construida). D-9.
 - La opción 159460022 "Alerta de atraso" en `sanic_mppp_ch_eventobitacora` (`playbooks/choice-global/sanic_mppp_ch_eventobitacora.md`).
 - Los siete parámetros `atraso.*` cargados (`herramientas/despliegue/dn11_datos.py`). Sin los cinco de horas la API responde con un error de configuración.
@@ -105,3 +105,10 @@ No es una API de personas ni del RPA.
 
 `uniquename`, `binding`, `esfuncion`, `pasosdeterceros`, `habilitadaenflujos`; y de cada parámetro,
 `nombre`, `tipo` y `opcional`. Un error en cualquiera de esos obliga a borrar la API entera y rehacerla.
+
+## Addendum 2026-11-28: enlaces
+
+- Lee la variable de entorno `sanic_mppp_ev_urlapp` (valor del entorno; si no hay, el valor por defecto; vacía, ausente o no http/https = sin enlaces y `cuerpohtml` idéntico al de antes).
+- Con ella, en `cuerpohtml` el número de solicitud es `<a href="{base}&pagetype=entityrecord&etn=sanic_mppp_tbl_solicitud&id={id}">{numero}</a>` (con `?` si la base no lo trae; atributos escapados) y al final va `<p><a href="{base}">Abrir MPPP</a></p>`. Teams usa el mismo cuerpo.
+- El aviso en la app (solo el de atraso) lleva en `data` la acción "Abrir solicitud" con URL relativa `?pagetype=entityrecord&etn=sanic_mppp_tbl_solicitud&id={id}`. Sin cambios en parámetros de entrada ni salidas.
+- Requiere ensamblado 1.0.34.0.

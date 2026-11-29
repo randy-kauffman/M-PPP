@@ -1348,7 +1348,7 @@ correcto es la identificación en el 06, y la cuenta en el 10 con clasificación
 Recibida el **2026-11-28** del aprobador: negocio quiere un aviso, dentro de la app, por correo y por Teams, cuando una solicitud del
 cliente pasa cierto tiempo sin atenderse o sin terminarse (por ejemplo porque le falta una fila).
 
-**Estado: APROBADO el 2026-11-28 y construido. Desplegado en Dev (ensamblado 1.0.33.0) y probado en vivo (app, correo y Teams). Viaja en el parche sanic_mppp_sol_parche_1_3_1 1.3.1.7.**
+**Estado: APROBADO el 2026-11-28 y construido. Desplegado en Dev (ensamblado 1.0.33.0) y probado en vivo (app, correo y Teams). Viaja en el parche sanic_mppp_sol_parche_1_3_1 1.3.1.7 (enlaces: ver el addendum, parche 1.3.1.8).**
 
 ## Lo que ya existe y no cubre esto
 
@@ -1441,6 +1441,13 @@ Apagar una situación: poner su umbral en 0 (no alerta). Apagar todo: desactivar
 Pruebas del arquitecto (cada situación, la repetición a las 8 h, los estados que no alertan, el agrupado por solicitud, los
 destinatarios por equipo, número fijo de consultas), implementación y revisión de Sonnet, ensamblado nuevo, choice, Custom
 API, flujo VIG, parámetros, parche siguiente y prueba en vivo con datos ZZ y umbrales bajos.
+
+## Addendum 2026-11-28: enlaces
+
+Pedido por el aprobador, con pruebas mínimas (unitarias y lectura de la variable en Dev; sin prueba en vivo completa). El número de solicitud del
+correo y de Teams es un enlace a la solicitud y al final va "Abrir MPPP", con la URL base de la variable de entorno `sanic_mppp_ev_urlapp`
+(sin valor, sin enlaces; **el valor es de cada ambiente** y no viaja en el parche: la definición sí). El aviso en la app suma la acción
+"Abrir solicitud" (`data`, URL relativa). Ensamblado 1.0.34.0, parche 1.3.1.8. Playbook: `playbooks/custom-api/sanic_mppp_capi_alertaratrasos.md`.
 
 ## Pendiente del negocio
 
