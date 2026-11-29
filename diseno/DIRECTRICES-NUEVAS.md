@@ -1348,7 +1348,7 @@ correcto es la identificación en el 06, y la cuenta en el 10 con clasificación
 Recibida el **2026-11-28** del aprobador: negocio quiere un aviso, dentro de la app, por correo y por Teams, cuando una solicitud del
 cliente pasa cierto tiempo sin atenderse o sin terminarse (por ejemplo porque le falta una fila).
 
-**Estado: APROBADO el 2026-11-28. En construcción.**
+**Estado: APROBADO el 2026-11-28 y construido. Desplegado en Dev (ensamblado 1.0.33.0) y probado en vivo (app, correo y Teams). Viaja en el parche sanic_mppp_sol_parche_1_3_1 1.3.1.7.**
 
 ## Lo que ya existe y no cubre esto
 
