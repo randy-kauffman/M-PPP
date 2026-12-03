@@ -105,6 +105,11 @@ Sanic.Mppp.Comandos = (function () {
             listo: "{ok} of {n} row(s) updated.",
             conFallas: "{ok} of {n} row(s) updated. {mal} could not be updated:",
             ninguna: "No rows were selected.",
+            omitidas: "{n} selected row(s) will be skipped: their status does not allow \"{accion}\".",
+            omitidasHecho: "{n} row(s) skipped because of their status.",
+            ningunaAdmite: "None of the {n} selected row(s) allows \"{accion}\" in its current status. Nothing was changed.",
+            continuar: "{n} row(s) will be processed. {aviso}",
+            errorEstados: "The status of the selected rows could not be read. Nothing was changed.",
             cerrar: "OK",
             sinMotivo: "No reason was entered. Nothing was changed.",
             progreso: "Applying \"{accion}\"\u2026 {hechas} of {n}",
@@ -131,6 +136,11 @@ Sanic.Mppp.Comandos = (function () {
             listo: "{ok} de {n} fila(s) actualizada(s).",
             conFallas: "{ok} de {n} fila(s) actualizada(s). {mal} no se pudieron actualizar:",
             ninguna: "No hay ninguna fila seleccionada.",
+            omitidas: "Se omiten {n} fila(s) seleccionada(s): su estado no admite \"{accion}\".",
+            omitidasHecho: "Se omitieron {n} fila(s) por su estado.",
+            ningunaAdmite: "Ninguna de las {n} fila(s) seleccionada(s) admite \"{accion}\" en su estado actual. No se cambi\u00f3 nada.",
+            continuar: "Se van a procesar {n} fila(s). {aviso}",
+            errorEstados: "No se pudo leer el estado de las filas seleccionadas. No se cambi\u00f3 nada.",
             cerrar: "Aceptar",
             sinMotivo: "No se escribio ningun motivo. No se cambio nada.",
             progreso: "Aplicando \"{accion}\"\u2026 {hechas} de {n}",
@@ -267,16 +277,95 @@ Sanic.Mppp.Comandos = (function () {
         }
     }
 
-    function ejecutar(nombreAccion, tabla, cambio, ids, control) {
+    /* Tandas cortas: el filtro viaja en la URL. */
+    var FILAS_POR_CONSULTA = 25;
+
+    /*
+     * De las filas seleccionadas, las que admiten `accion` segun su estado ACTUAL en
+     * el servidor (no el que muestra la grilla, que puede estar viejo o no poder
+     * leerse). Una fila que la consulta no devuelve tambien se omite.
+     */
+    function filasQueAdmiten(accion, ids) {
+        var limpios = ids.map(function (id) { return limpiarId(id).toLowerCase(); });
+        var consultas = [];
+        for (var i = 0; i < limpios.length; i += FILAS_POR_CONSULTA) {
+            var filtro = limpios.slice(i, i + FILAS_POR_CONSULTA)
+                .map(function (id) { return FILA.tabla + "id eq " + id; })
+                .join(" or ");
+            consultas.push(Xrm.WebApi.retrieveMultipleRecords(
+                FILA.tabla, "?$select=" + FILA.tabla + "id," + FILA.columna + "&$filter=" + filtro));
+        }
+        return Promise.all(consultas).then(function (respuestas) {
+            var estados = {};
+            respuestas.forEach(function (respuesta) {
+                respuesta.entities.forEach(function (fila) {
+                    estados[String(fila[FILA.tabla + "id"]).toLowerCase()] = fila[FILA.columna];
+                });
+            });
+            var validos = TRANSICIONES_VALIDAS[accion];
+            return limpios.filter(function (id) { return validos.indexOf(estados[id]) >= 0; });
+        });
+    }
+
+    /*
+     * Reduce la seleccion a las filas que admiten la accion y sigue con
+     * `seguir(ids, omitidas)`. Sin `accion` (Solicitud, Atendida) no filtra. Si los
+     * estados no se pueden leer NO se cambia nada: mandar todo "y que el servidor
+     * decida" es justo el defecto que esto corrige.
+     */
+    function conLasQueAdmiten(accion, nombreAccion, ids, seguir) {
         var t = idioma();
         if (!ids || !ids.length) {
             return Xrm.Navigation.openAlertDialog({ text: t.ninguna, confirmButtonLabel: t.cerrar });
         }
+        if (!accion) {
+            return seguir(ids, 0);
+        }
+        return filasQueAdmiten(accion, ids).then(
+            function (admitidas) {
+                if (!admitidas.length) {
+                    return Xrm.Navigation.openAlertDialog({
+                        text: armar(t.ningunaAdmite, { accion: nombreAccion, n: ids.length }),
+                        confirmButtonLabel: t.cerrar
+                    });
+                }
+                return seguir(admitidas, ids.length - admitidas.length);
+            },
+            function (error) {
+                return Xrm.Navigation.openAlertDialog({
+                    text: t.errorEstados + "\n\n" + ((error && error.message) || String(error)),
+                    confirmButtonLabel: t.cerrar
+                });
+            }
+        );
+    }
+
+    function resumen(total, fallas, omitidas) {
+        var t = idioma();
+        var ok = total - fallas.length;
+        var texto = fallas.length
+            ? armar(t.conFallas, { ok: ok, n: total, mal: fallas.length }) + "\n\n" + fallas.join("\n")
+            : armar(t.listo, { ok: ok, n: total });
+        return omitidas ? texto + "\n\n" + armar(t.omitidasHecho, { n: omitidas }) : texto;
+    }
+
+    function ejecutar(nombreAccion, tabla, cambio, ids, control, accion) {
+        return conLasQueAdmiten(accion, nombreAccion, ids, function (admitidas, omitidas) {
+            return confirmarYAplicar(nombreAccion, tabla, cambio, admitidas, control, omitidas);
+        });
+    }
+
+    function confirmarYAplicar(nombreAccion, tabla, cambio, ids, control, omitidas) {
+        var t = idioma();
         var total = ids.length;
+        var pregunta = armar(t.confirmar, { accion: nombreAccion, n: total });
+        if (omitidas) {
+            pregunta += "\n\n" + armar(t.omitidas, { accion: nombreAccion, n: omitidas });
+        }
         return Xrm.Navigation.openConfirmDialog(
             {
                 title: t.titulo,
-                text: armar(t.confirmar, { accion: nombreAccion, n: total }),
+                text: pregunta,
                 confirmButtonLabel: t.si,
                 cancelButtonLabel: t.no
             }
@@ -293,11 +382,7 @@ Sanic.Mppp.Comandos = (function () {
                 }
             ).then(function (fallas) {
                 refrescar(control);
-                var ok = total - fallas.length;
-                var texto = fallas.length
-                    ? armar(t.conFallas, { ok: ok, n: total, mal: fallas.length }) + "\n\n" + fallas.join("\n")
-                    : armar(t.listo, { ok: ok, n: total });
-                return Xrm.Navigation.openAlertDialog({ text: texto, confirmButtonLabel: t.cerrar });
+                return Xrm.Navigation.openAlertDialog({ text: resumen(total, fallas, omitidas), confirmButtonLabel: t.cerrar });
             });
         });
     }
@@ -451,11 +536,32 @@ Sanic.Mppp.Comandos = (function () {
      * Igual que `ejecutar`, pero el texto lo pide el dialogo en vez de una
      * confirmacion. Sin motivo no se toca NADA.
      */
-    function ejecutarConMotivo(nombreAccion, tabla, columnaMensaje, cambioBase, ids, control) {
+    function ejecutarConMotivo(nombreAccion, tabla, columnaMensaje, cambioBase, ids, control, accion) {
+        return conLasQueAdmiten(accion, nombreAccion, ids, function (admitidas, omitidas) {
+            var seguir = function () {
+                return pedirMotivoYAplicar(nombreAccion, tabla, columnaMensaje, cambioBase, admitidas, control, omitidas);
+            };
+            if (!omitidas) {
+                return seguir();
+            }
+            // El motivo lo puede leer el cliente: se avisa a cuantas filas va ANTES de pedirlo.
+            var t = idioma();
+            return Xrm.Navigation.openConfirmDialog({
+                title: t.titulo,
+                text: armar(t.continuar, {
+                    n: admitidas.length,
+                    aviso: armar(t.omitidas, { accion: nombreAccion, n: omitidas })
+                }),
+                confirmButtonLabel: t.si,
+                cancelButtonLabel: t.no
+            }).then(function (respuesta) {
+                return respuesta && respuesta.confirmed ? seguir() : null;
+            });
+        });
+    }
+
+    function pedirMotivoYAplicar(nombreAccion, tabla, columnaMensaje, cambioBase, ids, control, omitidas) {
         var t = idioma();
-        if (!ids || !ids.length) {
-            return Xrm.Navigation.openAlertDialog({ text: t.ninguna, confirmButtonLabel: t.cerrar });
-        }
         var total = ids.length;
         return pedirMotivo().then(function (motivo) {
             if (!motivo) {
@@ -479,11 +585,7 @@ Sanic.Mppp.Comandos = (function () {
                 }
             ).then(function (fallas) {
                 refrescar(control);
-                var ok = total - fallas.length;
-                var texto = fallas.length
-                    ? armar(t.conFallas, { ok: ok, n: total, mal: fallas.length }) + "\n\n" + fallas.join("\n")
-                    : armar(t.listo, { ok: ok, n: total });
-                return Xrm.Navigation.openAlertDialog({ text: texto, confirmButtonLabel: t.cerrar });
+                return Xrm.Navigation.openAlertDialog({ text: resumen(total, fallas, omitidas), confirmButtonLabel: t.cerrar });
             });
         });
     }
@@ -890,10 +992,10 @@ Sanic.Mppp.Comandos = (function () {
 
     return {
         digitada: function (ids, control) {
-            return ejecutar("Digitada", FILA.tabla, cambioDe(FILA, FILA.DIGITADA), ids, control);
+            return ejecutar("Digitada", FILA.tabla, cambioDe(FILA, FILA.DIGITADA), ids, control, "digitada");
         },
         aprobar: function (ids, control) {
-            return ejecutar("Aprobar", FILA.tabla, cambioDe(FILA, FILA.APROBADA), ids, control);
+            return ejecutar("Aprobar", FILA.tabla, cambioDe(FILA, FILA.APROBADA), ids, control, "aprobar");
         },
         atendido: function (ids, control) {
             return ejecutar("Atendido", SOLICITUD.tabla,
@@ -907,11 +1009,12 @@ Sanic.Mppp.Comandos = (function () {
         // --- los cuatro que piden un texto ---
         rechazadaAs400: function (ids, control) {
             return ejecutarConMotivo("Rechazada en AS400", FILA.tabla, FILA.mensaje,
-                cambioDe(FILA, FILA.RECHAZADA_AS400), ids, control);
+                cambioDe(FILA, FILA.RECHAZADA_AS400), ids, control,
+                tieneElRol(ROL_SUPERVISOR) ? "rechazadaas400Supervisor" : "rechazadaas400");
         },
         anular: function (ids, control) {
             return ejecutarConMotivo("Anular", FILA.tabla, FILA.mensaje,
-                cambioDe(FILA, FILA.ANULADA), ids, control);
+                cambioDe(FILA, FILA.ANULADA), ids, control, "anular");
         },
         devolver: function (ids, control) {
             // Devolver deja la fila otra vez en Validada, con el mensaje del
@@ -925,7 +1028,7 @@ Sanic.Mppp.Comandos = (function () {
              * "Devuelta".
              */
             return ejecutarConMotivo("Devolver", FILA.tabla, FILA.notaInterna,
-                cambioDe(FILA, FILA.VALIDADA), ids, control);
+                cambioDe(FILA, FILA.VALIDADA), ids, control, "devolver");
         },
         revisado: function (ids, control) {
             /*
