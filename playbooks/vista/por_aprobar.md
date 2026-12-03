@@ -66,6 +66,10 @@ desde las columnas, el orden y el filtro.
       "ancho": 90
     },
     {
+      "nombre": "sanic_numeroplan",
+      "ancho": 131
+    },
+    {
       "nombre": "sanic_referencia",
       "ancho": 170
     },
@@ -100,11 +104,19 @@ desde las columnas, el orden y el filtro.
     {
       "nombre": "sanic_fechadigitada",
       "ancho": 130
+    },
+    {
+      "nombre": "createdon",
+      "ancho": 130
     }
   ],
   "orden": [
     {
-      "columna": "sanic_fechadigitada",
+      "columna": "createdon",
+      "sentido": "asc"
+    },
+    {
+      "columna": "sanic_numerofila",
       "sentido": "asc"
     }
   ],

@@ -1464,3 +1464,25 @@ segregación por identidad en este rechazo.
 - Botón: `puedeRechazadaAs400` lo muestra al Supervisor si la selección tiene alguna Digitada; las Validada de una selección mixta las
   rechaza el servidor una por una.
 - Los dos se despliegan juntos: el botón sin el ensamblado solo produce errores.
+
+### Addendum 2026-12-03: selección mixta
+
+Reportado por el aprobador (ambiente BAC): con filas terminales seleccionadas, **Digitada** mandaba el cambio a todas. Ahora los comandos
+que cambian el estado de una Fila (Digitada, Aprobar, Devolver, Rechazada en AS400, Anular) leen el estado actual al hacer clic, tocan
+solo las que lo admiten y dicen cuántas omiten (en los que piden motivo, antes de pedirlo). Si el estado no se puede leer, no cambian
+nada. La autoridad sigue siendo `TransicionDeFilaStep`: en el ambiente donde se vio hay que comprobar que sus dos steps existan y estén
+habilitados. Parche 1.3.1.13.
+
+## DN-13: mejoras de la app (2026-12-03)
+
+Pedidas por el aprobador. Viajan en el parche sanic_mppp_sol_parche_1_3_1 1.3.1.16.
+
+- Menú **Por digitar** abre "Todos - por digitar". "Mis clientes - devueltas" pasa a "Todos - devueltas", sin filtro por dueño.
+- Pestaña Esencial de Solicitud: subgrilla con la vista nueva "Filas - Esencial" (columnas del Excel y Estado) y el correo enviado al cliente.
+- Vista **Por aprobar**: ordenada por fecha de creación (la más vieja primero) y con el número de plan.
+- Tabla Fila con Power Apps grid control: agrupar y selección por rangos.
+- Formulario **Auditoria** de Solicitud habilitado también para el Ejecutivo. Orden de formularios: **Solicitud** (0; Ejecutivo, Supervisor y
+  los dos administradores, además de respaldo) y **Auditoria** (1). Así el Ejecutivo abre Solicitud por defecto y puede cambiar; el Auditor
+  puro solo tiene Auditoria. Modifica DN-09 ("asignado solo al rol Auditor"). `formulario.py` no maneja el orden: no volver a correrlo sobre
+  estos formularios sin revisarlo.
+

@@ -60,7 +60,7 @@ La asignación al rol va en la clave `roles` del bloque: `formulario.py` la conv
 {
   "tipo": "formulario",
   "nombre": "Auditoria",
-  "roles": ["SR - MPPP - Auditor"],
+  "roles": ["SR - MPPP - Auditor", "SR - MPPP - Ejecutivo"],
   "tabla": "sanic_mppp_tbl_solicitud",
   "solo_lectura": true,
   "descripcion": "Formulario principal de Auditoria para Solicitud. Solo lectura y solo para el rol Auditor: recorre la solicitud de lo que se recibio a lo que se respondio, con la linea de tiempo.",

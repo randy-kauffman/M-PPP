@@ -146,7 +146,7 @@ VISTAS_DE_TRABAJO = [
     "Mis clientes - por digitar",
     "Todos - por digitar",
     "Por aprobar",
-    "Mis clientes - devueltas",
+    "Todos - devueltas",
 ]
 VISTAS_SIN_LA_COLUMNA = ["Filas", "Terminadas", "Tomadas por el bot"]
 
@@ -417,7 +417,7 @@ def g00b(ctx):
 # lógica → nombre de vista, o None si abre la vista POR DEFECTO de la tabla).
 SITEMAP_ESPERADO = [
     ("subarea_pordigitar", "sanic_mppp_tbl_fila", "Mis clientes - por digitar"),
-    ("subarea_devueltas", "sanic_mppp_tbl_fila", "Mis clientes - devueltas"),
+    ("subarea_devueltas", "sanic_mppp_tbl_fila", "Todos - devueltas"),
     ("subarea_poraprobar", "sanic_mppp_tbl_fila", "Por aprobar"),
     ("subarea_paraatencionmanual", "sanic_mppp_tbl_fila", "Para atencion manual"),
     ("subarea_porclasificar", "sanic_mppp_tbl_solicitud", "Por clasificar"),
@@ -503,7 +503,7 @@ VISTAS_ESPERADAS = [
     ("Mis clientes - por digitar", "sanic_mppp_tbl_fila"),
     ("Todos - por digitar", "sanic_mppp_tbl_fila"),
     ("Por aprobar", "sanic_mppp_tbl_fila"),
-    ("Mis clientes - devueltas", "sanic_mppp_tbl_fila"),
+    ("Todos - devueltas", "sanic_mppp_tbl_fila"),
     ("Terminadas", "sanic_mppp_tbl_fila"),
     ("Por clasificar", "sanic_mppp_tbl_solicitud"),
     ("Para revisar", "sanic_mppp_tbl_solicitud"),
@@ -537,10 +537,9 @@ FETCHXML_ESPERADO = {
     "Por aprobar": [
         '<condition attribute="sanic_estado" operator="eq" value="159460004" />',
     ],
-    "Mis clientes - devueltas": [
+    "Todos - devueltas": [
         '<condition attribute="sanic_estado" operator="eq" value="159460003" />',
         '<condition attribute="sanic_notainterna" operator="not-null" />',
-        '<condition attribute="ownerid" operator="eq-userid" />',
     ],
     "Terminadas": [
         '<value>159460005</value>',   # Aprobada, un estado terminal

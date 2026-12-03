@@ -1,8 +1,9 @@
-# Playbook: vista · Mis clientes - devueltas
+# Playbook: vista · Todos - devueltas
 
 Inventario 12.2 (`05-app-model-driven.md` §vistas, lista cerrada de 17).
 
-Filas que el supervisor devolvio al ejecutivo, con el motivo. Entrada de sitemap Devueltas.
+Filas que el supervisor devolvio, de todos los clientes, con el motivo. Entrada de sitemap Devueltas.
+Hasta el 2026-12-03 se llamaba "Mis clientes - devueltas" y filtraba por la cartera de quien mira.
 
 El `fetchxml` y el `layoutxml` NO se escriben aca: los genera la herramienta
 desde las columnas, el orden y el filtro.
@@ -31,10 +32,10 @@ desde las columnas, el orden y el filtro.
 ```json
 {
   "tipo": "vista",
-  "nombre": "Mis clientes - devueltas",
+  "nombre": "Todos - devueltas",
   "tabla": "sanic_mppp_tbl_fila",
   "clase": "Publica",
-  "descripcion": "Filas que el supervisor devolvio al ejecutivo, con el motivo. Entrada de sitemap Devueltas.",
+  "descripcion": "Filas devueltas por el supervisor, de todos los clientes, con el motivo. Entrada de sitemap Devueltas.",
   "pordefecto": false,
   "columnas": [
     {
@@ -127,28 +128,6 @@ desde las columnas, el orden y el filtro.
         "operador": "eq",
         "valores": [
           0
-        ]
-      }
-    ],
-    "enlaces": [
-      {
-        "tabla": "sanic_mppp_tbl_plan",
-        "de": "sanic_mppp_tbl_planid",
-        "a": "sanic_planid",
-        "alias": "plan",
-        "enlaces": [
-          {
-            "tabla": "sanic_mppp_tbl_cliente",
-            "de": "sanic_mppp_tbl_clienteid",
-            "a": "sanic_clienteid",
-            "alias": "cliente",
-            "condiciones": [
-              {
-                "columna": "ownerid",
-                "operador": "eq-userid"
-              }
-            ]
-          }
         ]
       }
     ]

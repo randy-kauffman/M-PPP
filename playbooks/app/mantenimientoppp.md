@@ -84,7 +84,7 @@ la plataforma NO sustituye.
               },
               "tabla": "sanic_mppp_tbl_fila",
               "icono": "sanic_mppp_wr_svg_pordigitar",
-              "vista": "Mis clientes - por digitar"
+              "vista": "Todos - por digitar"
             },
             {
               "id": "subarea_devueltas",
@@ -94,7 +94,7 @@ la plataforma NO sustituye.
               },
               "tabla": "sanic_mppp_tbl_fila",
               "icono": "sanic_mppp_wr_svg_devueltas",
-              "vista": "Mis clientes - devueltas"
+              "vista": "Todos - devueltas"
             },
             {
               "id": "subarea_poraprobar",
