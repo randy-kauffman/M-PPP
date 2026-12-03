@@ -82,10 +82,29 @@ namespace Sanic.Mppp.Plugins.Tests.Aceptacion
             Rechazada(Evaluar(EstadoDeLaFila.Digitada, EstadoDeLaFila.RechazadaEnAS400, RolDeActor.Ejecutivo, mensaje: mensaje), "mensaje");
         }
 
+        // DN-12: el supervisor tambien rechaza en AS400, SOLO lo que esta Digitada (lo que esta revisando).
         [Fact]
-        public void Rechazar_en_as400_no_lo_hace_el_supervisor()
+        public void Rechazar_en_as400_una_fila_digitada_lo_hace_el_supervisor()
         {
-            Rechazada(Evaluar(EstadoDeLaFila.Digitada, EstadoDeLaFila.RechazadaEnAS400, RolDeActor.Supervisor, mensaje: "x"));
+            Permitida(Evaluar(EstadoDeLaFila.Digitada, EstadoDeLaFila.RechazadaEnAS400, RolDeActor.Supervisor, mensaje: "Cuenta cerrada en AS400"), EfectoDeTransicion.Ninguno, EventoDeBitacora.FilaRechazadaEnAS400);
+        }
+
+        [Fact]
+        public void El_supervisor_que_digito_la_fila_tambien_puede_rechazarla()
+        {
+            Permitida(Evaluar(EstadoDeLaFila.Digitada, EstadoDeLaFila.RechazadaEnAS400, RolDeActor.Supervisor, quien: Ana, mensaje: "x", digitadaPor: Ana), EfectoDeTransicion.Ninguno, EventoDeBitacora.FilaRechazadaEnAS400);
+        }
+
+        [Fact]
+        public void Rechazar_en_as400_una_fila_validada_no_lo_hace_el_supervisor()
+        {
+            Rechazada(Evaluar(EstadoDeLaFila.Validada, EstadoDeLaFila.RechazadaEnAS400, RolDeActor.Supervisor, mensaje: "x"), "rol");
+        }
+
+        [Fact]
+        public void El_supervisor_no_rechaza_en_as400_sin_mensaje()
+        {
+            Rechazada(Evaluar(EstadoDeLaFila.Digitada, EstadoDeLaFila.RechazadaEnAS400, RolDeActor.Supervisor, mensaje: " "), "mensaje");
         }
 
         // ---- Validada | Digitada -> Anulada: SOLO el ejecutivo, con mensaje; el RPA nunca ----

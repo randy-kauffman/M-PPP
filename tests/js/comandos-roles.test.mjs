@@ -74,7 +74,7 @@ test("el Ejecutivo ve los suyos y no los del Supervisor", () => {
   for (const r of DE_FILA_SUPERVISOR) assert.equal(C[r](grilla(DIGITADA)), false, r);
 });
 
-test("el Supervisor ve Aprobar y Devolver y nada mas", () => {
+test("el Supervisor ve Aprobar, Devolver y, sobre Digitada, Rechazada en AS400", () => {
   const C = cargar([SUPERVISOR]);
   const g = grilla(DIGITADA);
   for (const r of DE_FILA_SUPERVISOR) assert.equal(C[r](g), true, r);
@@ -131,4 +131,17 @@ test("si no se pueden leer los roles, se oculta", () => {
 test("la carga masiva sigue siendo del Administrador de planes", () => {
   assert.equal(cargar([ADMIN_PLANES]).esAdministradorDePlanes(), true);
   assert.equal(cargar([EJECUTIVO]).esAdministradorDePlanes(), false);
+});
+
+test("DN-12: el Supervisor ve Rechazada en AS400 solo si la seleccion tiene alguna Digitada", () => {
+  const S = cargar([SUPERVISOR]);
+  assert.equal(S.puedeRechazadaAs400(grilla(DIGITADA)), true);
+  assert.equal(S.puedeRechazadaAs400(grilla(VALIDADA)), false);
+  assert.equal(S.puedeRechazadaAs400(grilla(VALIDADA, DIGITADA)), true, "las Validada las rechaza el servidor");
+});
+
+test("DN-12: el Ejecutivo conserva Rechazada en AS400 desde Validada y desde Digitada", () => {
+  const C = cargar([EJECUTIVO]);
+  assert.equal(C.puedeRechazadaAs400(grilla(VALIDADA)), true);
+  assert.equal(C.puedeRechazadaAs400(grilla(DIGITADA)), true);
 });

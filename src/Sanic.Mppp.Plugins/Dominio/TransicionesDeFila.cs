@@ -164,6 +164,14 @@ namespace Sanic.Mppp.Plugins.Dominio
                 ? null
                 : MensajeRolNoAutorizado;
 
+        /// <summary>
+        /// DN-12: rechazar en AS400 una fila **Digitada** lo hace quien digita y ademas el Supervisor, que es quien la
+        /// esta revisando. Es una regla aparte a proposito: sumar al Supervisor en <see cref="AutorizarQuienDigita"/>
+        /// lo dejaria tambien digitar y rechazar filas Validadas.
+        /// </summary>
+        private static string AutorizarRechazarDigitada(PedidoDeTransicion p) =>
+            EsSoloEsteRol(p.Actor.Roles, RolDeActor.Supervisor) ? null : AutorizarQuienDigita(p);
+
         /// <summary>Anular: "Solo Ejecutivo (...); el RPA nunca anula" (03 §4).</summary>
         private static string AutorizarAnular(PedidoDeTransicion p) =>
             EsSoloEsteRol(p.Actor.Roles, RolDeActor.Ejecutivo) ? null : MensajeRolNoAutorizado;
@@ -219,7 +227,7 @@ namespace Sanic.Mppp.Plugins.Dominio
                     Exige = TextoExigido.MensajeAlCliente,
                     Efecto = EfectoDeTransicion.Ninguno,
                     Evento = EventoDeBitacora.FilaRechazadaEnAS400,
-                    Autorizar = AutorizarQuienDigita,
+                    Autorizar = AutorizarRechazarDigitada,
                 },
                 [(EstadoDeLaFila.Validada, EstadoDeLaFila.Anulada)] = new DefinicionDeTransicion
                 {

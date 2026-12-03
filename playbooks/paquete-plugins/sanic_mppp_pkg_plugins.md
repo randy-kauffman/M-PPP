@@ -51,6 +51,8 @@ también en la solución parche `sanic_mppp_sol_parche_1_3_1` junto con D-79 (`M
 
 **1.0.34.0 (2026-11-28)**: addendum DN-11 (enlaces). `AlertarAtrasos` lee la variable de entorno `sanic_mppp_ev_urlapp` (`playbooks/variable-entorno/sanic_mppp_ev_urlapp.md`; el valor efectivo es el `environmentvariablevalue` y, si no hay, el `defaultvalue`; vacío o no http/https = sin enlaces): el número de solicitud del `cuerpohtml` pasa a ser un enlace a la solicitud y al final va "Abrir MPPP". El aviso en la app del atraso (solo ese) suma en `data` la acción "Abrir solicitud" con URL relativa. Mismos tipos, sin steps nuevos (28 steps, todos activos). Sin datos que cargar; la variable (definición) viaja en el parche y su valor se carga en cada ambiente.
 
+**1.0.35.0 (2026-12-03)**: DN-12: el Supervisor puede marcar Rechazada en AS400 una fila Digitada. Mismos tipos, sin steps nuevos. Se despliega junto con `sanic_mppp_wr_js_comandos`. Sin datos que cargar.
+
 Antes de correr la herramienta hay que armar el .nupkg, **borrando antes `bin/` y `obj/` de los DOS proyectos**
 (receta `references/dataverse/alm.md` línea 118: `dotnet clean` no alcanza). Sin eso, `dotnet pack` sale con código 0
 y **no regenera el .nupkg**: queda el viejo, sin los tipos nuevos (pasó el 2026-10-01 con DN-04; lo detectó el

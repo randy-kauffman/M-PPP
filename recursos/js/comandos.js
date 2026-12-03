@@ -90,6 +90,7 @@ Sanic.Mppp.Comandos = (function () {
         aprobar: [FILA.DIGITADA],
         devolver: [FILA.DIGITADA],
         rechazadaas400: [FILA.VALIDADA, FILA.DIGITADA],
+        rechazadaas400Supervisor: [FILA.DIGITADA], // DN-12: el Supervisor solo rechaza lo que esta revisando
         anular: [FILA.VALIDADA, FILA.DIGITADA]
     };
 
@@ -981,7 +982,7 @@ Sanic.Mppp.Comandos = (function () {
          * DN-09 E: cada regla combina (Y logico) el ROL con el ESTADO de la seleccion.
          *   - Rol: Ejecutivo para Digitada, Rechazada en AS400, Anular, Atendida y Descargar para
          *     digitar (Fila) y para Atendido, Descartar y Revisado (Solicitud); Supervisor para
-         *     Aprobar y Devolver. Ejecutivo + Supervisor a la vez, o cualquier otro rol (el Auditor
+         *     Aprobar, Devolver y (DN-12, solo sobre Digitada) Rechazada en AS400. Ejecutivo + Supervisor a la vez, o cualquier otro rol (el Auditor
          *     incluido), no ve ninguno. Si no se pueden leer los roles, se oculta.
          *   - Estado: `algunaAdmite`, que ante la duda de leer la grilla muestra. Las acciones de
          *     Solicitud y Atendida / Descargar para digitar no miran estado: solo rol.
@@ -990,7 +991,10 @@ Sanic.Mppp.Comandos = (function () {
         puedeDigitada: function (control) { return tieneElRol(ROL_EJECUTIVO) && algunaAdmite("digitada", control); },
         puedeAprobar: function (control) { return tieneElRol(ROL_SUPERVISOR) && algunaAdmite("aprobar", control); },
         puedeDevolver: function (control) { return tieneElRol(ROL_SUPERVISOR) && algunaAdmite("devolver", control); },
-        puedeRechazadaAs400: function (control) { return tieneElRol(ROL_EJECUTIVO) && algunaAdmite("rechazadaas400", control); },
+        puedeRechazadaAs400: function (control) {
+            return (tieneElRol(ROL_EJECUTIVO) && algunaAdmite("rechazadaas400", control)) ||
+                (tieneElRol(ROL_SUPERVISOR) && algunaAdmite("rechazadaas400Supervisor", control));
+        },
         puedeAnular: function (control) { return tieneElRol(ROL_EJECUTIVO) && algunaAdmite("anular", control); },
         puedeAtendida: function (control) { return tieneElRol(ROL_EJECUTIVO); },
         // DN-02 (2026-09-26): lo usan el Ejecutivo y el Supervisor; con los dos roles a la vez, ninguno (D-25).

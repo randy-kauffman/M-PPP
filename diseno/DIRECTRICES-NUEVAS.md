@@ -1453,3 +1453,14 @@ correo y de Teams es un enlace a la solicitud y al final va "Abrir MPPP", con la
 
 - La **dirección** del buzón o lista de correo fija de producción.
 - El **chat grupal de Teams** de producción y sus miembros.
+
+## DN-12: el Supervisor rechaza en AS400 lo Digitado (2026-12-03)
+
+Pedido por el aprobador. El Supervisor puede marcar **Rechazada en AS400** una fila, **solo desde Digitada**. Desde Validada sigue siendo
+de quien digita (Ejecutivo o RPA). El mensaje al cliente sigue siendo obligatorio; D-25 y el claim del RPA rigen igual. No hay
+segregación por identidad en este rechazo.
+
+- Servidor: `TransicionesDeFila.AutorizarRechazarDigitada` (la autoridad). Ensamblado 1.0.35.0, mismos tipos, sin steps nuevos.
+- Botón: `puedeRechazadaAs400` lo muestra al Supervisor si la selección tiene alguna Digitada; las Validada de una selección mixta las
+  rechaza el servidor una por una.
+- Los dos se despliegan juntos: el botón sin el ensamblado solo produce errores.
